@@ -252,6 +252,127 @@ void fb_draw_string_bg(int x, int y, const char* str, uint32_t fg, uint32_t bg) 
     }
 }
 
+void fb_draw_string_bold(int x, int y, const char* str, uint32_t fg) {
+    if (str == 0) return;
+    int cx = x;
+    int cy = y;
+
+    while (*str) {
+        if (*str == '\n') {
+            cy += 18;
+            cx = x;
+        } else if (*str == '\r') {
+            /* ignore */
+        } else if (*str == '\t') {
+            cx += 9 * 4;
+        } else {
+            char c = *str;
+            if (c < 32 || c > 126) c = ' ';
+            const uint8_t* glyph = font_8x16[c - 32];
+            for (int row = 0; row < 16; row++) {
+                int py = cy + row;
+                if (py < 0 || py >= screen_h) continue;
+                uint8_t line = glyph[row];
+                for (int col = 0; col < 8; col++) {
+                    if (line & (1 << (7 - col))) {
+                        int px1 = cx + col;
+                        int px2 = px1 + 1;
+                        if (px1 >= 0 && px1 < screen_w) back_buffer[py * screen_w + px1] = fg;
+                        if (px2 >= 0 && px2 < screen_w) back_buffer[py * screen_w + px2] = fg;
+                    }
+                }
+            }
+            cx += 9;
+        }
+        str++;
+    }
+}
+
+void fb_draw_string_title(int x, int y, const char* str, uint32_t fg) {
+    if (str == 0) return;
+    int cx = x;
+    int cy = y;
+
+    while (*str) {
+        if (*str == '\n') {
+            cy += 28;
+            cx = x;
+        } else if (*str == '\r') {
+            /* ignore */
+        } else if (*str == '\t') {
+            cx += 14 * 4;
+        } else {
+            char c = *str;
+            if (c < 32 || c > 126) c = ' ';
+            const uint8_t* glyph = font_8x16[c - 32];
+            /* 1.5x - 2x scaled crisp bold headline glyph */
+            for (int row = 0; row < 16; row++) {
+                int py0 = cy + (row * 14) / 10;
+                int py1 = py0 + 1;
+                uint8_t line = glyph[row];
+                for (int col = 0; col < 8; col++) {
+                    if (line & (1 << (7 - col))) {
+                        int px0 = cx + (col * 14) / 10;
+                        int px1 = px0 + 1;
+                        if (py0 >= 0 && py0 < screen_h) {
+                            if (px0 >= 0 && px0 < screen_w) back_buffer[py0 * screen_w + px0] = fg;
+                            if (px1 >= 0 && px1 < screen_w) back_buffer[py0 * screen_w + px1] = fg;
+                        }
+                        if (py1 >= 0 && py1 < screen_h) {
+                            if (px0 >= 0 && px0 < screen_w) back_buffer[py1 * screen_w + px0] = fg;
+                            if (px1 >= 0 && px1 < screen_w) back_buffer[py1 * screen_w + px1] = fg;
+                        }
+                    }
+                }
+            }
+            cx += 12;
+        }
+        str++;
+    }
+}
+
+void fb_draw_pill_badge(int x, int y, const char* text, uint32_t bg_color, uint32_t text_color, uint32_t border_color) {
+    if (text == 0) return;
+    int len = 0;
+    while (text[len]) len++;
+    int badge_w = (len * 8) + 16;
+    int badge_h = 20;
+
+    fb_draw_rounded_rect(x, y, badge_w, badge_h, 4, bg_color);
+    if (border_color != 0) {
+        fb_draw_rect_outline(x, y, badge_w, badge_h, border_color, 1);
+    }
+    fb_draw_string(x + 8, y + 2, text, text_color);
+}
+
+void fb_draw_card(int x, int y, int w, int h, uint32_t bg_color, uint32_t border_color, uint32_t top_glow) {
+    fb_draw_rounded_rect(x, y, w, h, 6, bg_color);
+    fb_draw_rect_outline(x, y, w, h, border_color, 1);
+    if (top_glow != 0) {
+        fb_draw_gradient_h(x + 2, y, w - 4, 3, top_glow, current_theme.accent_glow);
+    }
+}
+
+void fb_draw_signal_bars(int x, int y, int bars, uint32_t active_col, uint32_t inactive_col) {
+    int heights[4] = { 4, 7, 10, 13 };
+    for (int b = 0; b < 4; b++) {
+        int bx = x + (b * 5);
+        int by = y + 13 - heights[b];
+        uint32_t col = (b < bars) ? active_col : inactive_col;
+        fb_draw_rect(bx, by, 3, heights[b], col);
+    }
+}
+
+void fb_draw_traffic_lights(int x, int y) {
+    /* macOS style window control traffic lights */
+    /* Close (Red) */
+    fb_draw_rounded_rect(x, y, 12, 12, 6, RGB(255, 95, 86));
+    /* Minimize (Yellow) */
+    fb_draw_rounded_rect(x + 18, y, 12, 12, 6, RGB(255, 189, 46));
+    /* Maximize (Green) */
+    fb_draw_rounded_rect(x + 36, y, 12, 12, 6, RGB(39, 201, 63));
+}
+
 void fb_draw_icon_24(int x, int y, const uint32_t icon[24][24]) {
     for (int j = 0; j < 24; j++) {
         int py = y + j;

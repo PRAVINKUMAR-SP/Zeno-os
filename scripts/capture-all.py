@@ -8,21 +8,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "build")
 ISO_PATH = os.path.join(ROOT, "zeno-os.iso")
 
-ovmf_vars = os.path.join(BUILD, "OVMF_VARS.fd")
-if not os.path.exists(ovmf_vars):
-    shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", ovmf_vars)
-
 cmd = [
     "qemu-system-x86_64",
     "-machine", "q35",
     "-cpu", "qemu64",
     "-m", "512M",
-    "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
-    "-drive", f"if=pflash,format=raw,unit=1,file={ovmf_vars}",
-    "-drive", f"format=raw,file={ISO_PATH}",
+    "-bios", "/usr/share/ovmf/OVMF.fd",
+    "-drive", f"format=raw,file={BUILD}/esp.img",
     "-netdev", "user,id=u1",
     "-device", "e1000,netdev=u1",
-    "-boot", "order=c",
     "-monitor", "stdio"
 ]
 
@@ -62,25 +56,19 @@ p.stdin.flush()
 time.sleep(1.0)
 dump_screen("/tmp/zeno_oobe_install.ppm", os.path.join(ROOT, "zeno_oobe_install.png"))
 
-# Step 5: Advance to Finish
+# Step 5: Enter Desktop via "Enter Zeno~OS Desktop ->"
 p.stdin.write("sendkey ret\n")
 p.stdin.flush()
-time.sleep(1.0)
-dump_screen("/tmp/zeno_oobe_finish.ppm", os.path.join(ROOT, "zeno_oobe_finish.png"))
-
-# Step 6: Enter Desktop
-p.stdin.write("sendkey ret\n")
-p.stdin.flush()
-time.sleep(1.2)
+time.sleep(1.5)
 dump_screen("/tmp/zeno_desktop.ppm", os.path.join(ROOT, "zeno_desktop.png"))
 
-# Step 7: Open Settings (Key 7)
+# Step 6: Open Settings (Key 7)
 p.stdin.write("sendkey 7\n")
 p.stdin.flush()
 time.sleep(1.0)
 dump_screen("/tmp/zeno_settings.ppm", os.path.join(ROOT, "zeno_settings.png"))
 
-# Step 8: Open File Explorer (Key 8)
+# Step 7: Open File Explorer (Key 8)
 p.stdin.write("sendkey 8\n")
 p.stdin.flush()
 time.sleep(1.0)

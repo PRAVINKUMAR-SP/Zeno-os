@@ -44,6 +44,12 @@ void fb_draw_gradient_h(int x, int y, int w, int h, uint32_t left_color, uint32_
 void fb_draw_char(int x, int y, char c, uint32_t fg, uint32_t bg);
 void fb_draw_string(int x, int y, const char* str, uint32_t fg);
 void fb_draw_string_bg(int x, int y, const char* str, uint32_t fg, uint32_t bg);
+void fb_draw_string_bold(int x, int y, const char* str, uint32_t fg);
+void fb_draw_string_title(int x, int y, const char* str, uint32_t fg);
+void fb_draw_pill_badge(int x, int y, const char* text, uint32_t bg_color, uint32_t text_color, uint32_t border_color);
+void fb_draw_card(int x, int y, int w, int h, uint32_t bg_color, uint32_t border_color, uint32_t top_glow);
+void fb_draw_signal_bars(int x, int y, int bars, uint32_t active_col, uint32_t inactive_col);
+void fb_draw_traffic_lights(int x, int y);
 
 void fb_draw_icon_24(int x, int y, const uint32_t icon[24][24]);
 void fb_draw_icon_16(int x, int y, const uint32_t icon[16][16]);

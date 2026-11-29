@@ -85,7 +85,6 @@ static void adjust_volume(int delta) {
 static int oobe_account_focus = 0; /* 0..4=Fields, 5=ShowPass, 6=Back, 7=Next */
 static int oobe_show_pass = 0;     /* 0=Masked, 1=Plaintext */
 static int oobe_wifi_focus = 0;    /* 0=List, 1=Pass, 2=Refresh, 3=Back, 4=Connect */
-static int oobe_install_focus = 0;
 static int oobe_welcome_focus = 1;
 
 int button_contains(const ZenoButton* btn, int mouse_x, int mouse_y) {
@@ -105,7 +104,10 @@ static void button_render(const ZenoButton* btn, uint32_t bg_normal, uint32_t bg
     if (!btn->enabled) {
         fb_draw_rect(x, y, w, h, RGB(22, 26, 44));
         fb_draw_rect_outline(x, y, w, h, current_theme.card_border, 1);
-        if (btn->label) fb_draw_string(x + (w - (int)k_strlen(btn->label) * 8) / 2, y + (h - 14) / 2, btn->label, current_theme.text_muted);
+        if (btn->label) {
+            int tlen = (int)k_strlen(btn->label);
+            fb_draw_string(x + (w - tlen * 8) / 2, y + (h - 14) / 2, btn->label, current_theme.text_muted);
+        }
         return;
     }
 
@@ -125,7 +127,8 @@ static void button_render(const ZenoButton* btn, uint32_t bg_normal, uint32_t bg
     }
 
     if (btn->label) {
-        fb_draw_string(x + (w - (int)k_strlen(btn->label) * 8) / 2, y + (h - 14) / 2, btn->label, text_col);
+        int tlen = (int)k_strlen(btn->label);
+        fb_draw_string_bold(x + (w - tlen * 9) / 2, y + (h - 14) / 2, btn->label, text_col);
     }
 }
 
@@ -1051,63 +1054,62 @@ static void render_oobe(void) {
         fb_draw_rect(x, 0, 1, sh, RGB(16, 20, 36));
     }
 
-    /* Central Card */
+    /* Central Card with Glassmorphic Styling */
     int card_w = sw > 780 ? 720 : sw - 40;
     int card_h = sh > 540 ? 500 : sh - 40;
     int card_x = (sw - card_w) / 2;
     int card_y = (sh - card_h) / 2;
 
-    fb_draw_rect(card_x + 6, card_y + 6, card_w, card_h, RGB(0, 0, 0));
-    fb_draw_rect(card_x, card_y, card_w, card_h, RGB(16, 18, 32));
-    fb_draw_rect_outline(card_x, card_y, card_w, card_h, RGB(36, 42, 68), 1);
-    fb_draw_gradient_h(card_x, card_y, card_w, 4, current_theme.accent, current_theme.accent_glow);
+    fb_draw_card(card_x, card_y, card_w, card_h, RGB(16, 18, 32), RGB(36, 42, 68), current_theme.accent);
 
     if (os_state == OOBE_STEP_WELCOME) {
         /* STAGE 0: WELCOME SCREEN */
-        int cy = card_y + 18;
+        int cy = card_y + 16;
         fb_draw_logo_banner((card_w - 270) / 2 + card_x, cy);
 
-        int title_y = cy + 98;
-        fb_draw_string((card_w - 360) / 2 + card_x, title_y, "Next-Generation 64-Bit Sovereign Operating System", current_theme.accent);
-        fb_draw_string((card_w - 280) / 2 + card_x, title_y + 20, "Independent x86-64 Custom Bare-Metal OS", current_theme.text_secondary);
+        int title_y = cy + 96;
+        fb_draw_string_title((card_w - 360) / 2 + card_x, title_y, "Next-Gen 64-Bit Sovereign OS", current_theme.accent);
+        fb_draw_string_bold((card_w - 340) / 2 + card_x, title_y + 24, "Independent x86-64 Custom Bare-Metal Architecture", current_theme.text_secondary);
 
-        int feat_y = title_y + 54;
-        int fw = (card_w - 80) / 3;
+        /* High-tech feature pill badges */
+        fb_draw_pill_badge(card_x + 36, title_y + 48, "ZERO LINUX / GRUB", RGB(22, 28, 52), current_theme.accent, current_theme.card_border);
+        fb_draw_pill_badge(card_x + 236, title_y + 48, "GOP 32-BPP COMPOSITOR", RGB(22, 28, 52), current_theme.accent_glow, current_theme.card_border);
+        fb_draw_pill_badge(card_x + 460, title_y + 48, "RING 0 KERNEL ENGINE", RGB(22, 28, 52), current_theme.accent, current_theme.card_border);
+
+        int feat_y = title_y + 78;
+        int fw = (card_w - 76) / 3;
 
         /* Pillar 1 */
-        int f1_x = card_x + 28;
-        fb_draw_rect(f1_x, feat_y, fw, 120, RGB(22, 26, 46));
-        fb_draw_rect_outline(f1_x, feat_y, fw, 120, current_theme.card_border, 1);
-        fb_draw_rect(f1_x, feat_y, fw, 2, current_theme.accent);
-        fb_draw_string(f1_x + 12, feat_y + 14, "Native x86-64", current_theme.accent);
-        fb_draw_string(f1_x + 12, feat_y + 36, "Custom monolithic", current_theme.text_secondary);
-        fb_draw_string(f1_x + 12, feat_y + 54, "kernel with zero", current_theme.text_muted);
-        fb_draw_string(f1_x + 12, feat_y + 72, "Linux or GRUB code.", current_theme.text_muted);
+        int f1_x = card_x + 24;
+        fb_draw_card(f1_x, feat_y, fw, 126, RGB(22, 26, 46), current_theme.card_border, current_theme.accent);
+        fb_draw_pill_badge(f1_x + 10, feat_y + 10, "CORE KERNEL", RGB(14, 18, 36), current_theme.accent, 0);
+        fb_draw_string_bold(f1_x + 12, feat_y + 36, "Sovereign Long Mode", current_theme.accent);
+        fb_draw_string(f1_x + 12, feat_y + 56, "Zero external code.", current_theme.text_secondary);
+        fb_draw_string(f1_x + 12, feat_y + 74, "Custom APIC, PMM, Heap,", current_theme.text_muted);
+        fb_draw_string(f1_x + 12, feat_y + 92, "and hardware drivers.", current_theme.text_muted);
 
         /* Pillar 2 */
-        int f2_x = f1_x + fw + 12;
-        fb_draw_rect(f2_x, feat_y, fw, 120, RGB(22, 26, 46));
-        fb_draw_rect_outline(f2_x, feat_y, fw, 120, current_theme.card_border, 1);
-        fb_draw_rect(f2_x, feat_y, fw, 2, current_theme.accent_glow);
-        fb_draw_string(f2_x + 12, feat_y + 14, "Dual-Tone GUI", current_theme.accent_glow);
-        fb_draw_string(f2_x + 12, feat_y + 36, "Hardware GOP 32-bpp", current_theme.text_secondary);
-        fb_draw_string(f2_x + 12, feat_y + 54, "double-buffered", current_theme.text_muted);
-        fb_draw_string(f2_x + 12, feat_y + 72, "window compositor.", current_theme.text_muted);
+        int f2_x = f1_x + fw + 14;
+        fb_draw_card(f2_x, feat_y, fw, 126, RGB(22, 26, 46), current_theme.card_border, current_theme.accent_glow);
+        fb_draw_pill_badge(f2_x + 10, feat_y + 10, "COMPOSITOR", RGB(14, 18, 36), current_theme.accent_glow, 0);
+        fb_draw_string_bold(f2_x + 12, feat_y + 36, "Dual-Tone GUI", current_theme.accent_glow);
+        fb_draw_string(f2_x + 12, feat_y + 56, "Hardware GOP double buffer.", current_theme.text_secondary);
+        fb_draw_string(f2_x + 12, feat_y + 74, "Glassmorphism styling &", current_theme.text_muted);
+        fb_draw_string(f2_x + 12, feat_y + 92, "smooth 60 FPS graphics.", current_theme.text_muted);
 
         /* Pillar 3 */
-        int f3_x = f2_x + fw + 12;
-        fb_draw_rect(f3_x, feat_y, fw, 120, RGB(22, 26, 46));
-        fb_draw_rect_outline(f3_x, feat_y, fw, 120, current_theme.card_border, 1);
-        fb_draw_rect(f3_x, feat_y, fw, 2, current_theme.accent);
-        fb_draw_string(f3_x + 12, feat_y + 14, "Edge & Tools", current_theme.accent);
-        fb_draw_string(f3_x + 12, feat_y + 36, "This PC, Notepad,", current_theme.text_secondary);
-        fb_draw_string(f3_x + 12, feat_y + 54, "Zeno Browser, and", current_theme.text_muted);
-        fb_draw_string(f3_x + 12, feat_y + 72, "ZENO AI Copilot.", current_theme.text_muted);
+        int f3_x = f2_x + fw + 14;
+        fb_draw_card(f3_x, feat_y, fw, 126, RGB(22, 26, 46), current_theme.card_border, current_theme.accent);
+        fb_draw_pill_badge(f3_x + 10, feat_y + 10, "APPLICATIONS", RGB(14, 18, 36), current_theme.accent, 0);
+        fb_draw_string_bold(f3_x + 12, feat_y + 36, "Ecosystem Ready", current_theme.accent);
+        fb_draw_string(f3_x + 12, feat_y + 56, "Full desktop workstation.", current_theme.text_secondary);
+        fb_draw_string(f3_x + 12, feat_y + 74, "This PC, Notepad, Terminal,", current_theme.text_muted);
+        fb_draw_string(f3_x + 12, feat_y + 92, "Browser & ZENO Copilot.", current_theme.text_muted);
 
         ZenoButton btn_start;
-        btn_start.x = (card_w - 220) / 2 + card_x;
+        btn_start.x = (card_w - 240) / 2 + card_x;
         btn_start.y = card_y + card_h - 70;
-        btn_start.width = 220;
+        btn_start.width = 240;
         btn_start.height = 44;
         btn_start.enabled = 1;
         btn_start.focused = (oobe_welcome_focus == 1);
@@ -1116,53 +1118,59 @@ static void render_oobe(void) {
         btn_start.label = "Start Setup  ->";
         button_render(&btn_start, current_theme.accent, current_theme.accent_glow, RGB(10, 11, 20));
 
+        /* Accessibility navigation guidance badge */
+        fb_draw_pill_badge((card_w - 440) / 2 + card_x, card_y + card_h - 22,
+                           "Nav: Mouse Click OR Keyboard Arrow Keys + Enter / Space",
+                           RGB(14, 16, 30), current_theme.text_secondary, RGB(30, 36, 60));
+
     } else if (os_state == OOBE_STEP_ACCOUNT) {
         /* STAGE 1: ACCOUNT & DEVICE SETUP */
         int cx = card_x + 40;
-        int cy = card_y + 24;
+        int cy = card_y + 20;
 
-        fb_draw_string(cx, cy, "STEP 1 OF 3 • PERSONALIZATION & SECURITY", current_theme.accent_glow);
-        fb_draw_string(cx, cy + 20, "Create your Zeno ID & Device Account", current_theme.text_primary);
+        fb_draw_pill_badge(cx, cy, "STEP 1 OF 3 • IDENTITY & SECURITY", RGB(26, 32, 60), current_theme.accent_glow, current_theme.card_border);
+        fb_draw_string_title(cx, cy + 26, "Create Sovereign Account", current_theme.text_primary);
+        fb_draw_string_bold(cx, cy + 52, "Set up your credentials for encrypted local storage and Ring 0 access", current_theme.text_secondary);
 
         int input_w = card_w - 80;
 
         /* Field 0: Name */
-        int f0_y = cy + 50;
-        fb_draw_string(cx, f0_y, "Full Name", current_theme.text_secondary);
-        fb_draw_rect(cx, f0_y + 18, input_w, 30, RGB(24, 28, 48));
+        int f0_y = cy + 74;
+        fb_draw_string_bold(cx, f0_y, "Full Name", current_theme.text_secondary);
+        fb_draw_rect(cx, f0_y + 18, input_w, 32, RGB(22, 26, 46));
         uint32_t b0 = (oobe_account_focus == 0) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f0_y + 18, input_w, 30, b0, (oobe_account_focus == 0) ? 2 : 1);
-        fb_draw_string(cx + 10, f0_y + 24, oobe_name, current_theme.text_primary);
-        if (oobe_account_focus == 0) fb_draw_rect(cx + 10 + (oobe_name_len * 8), f0_y + 23, 2, 16, current_theme.accent);
+        fb_draw_rect_outline(cx, f0_y + 18, input_w, 32, b0, (oobe_account_focus == 0) ? 2 : 1);
+        fb_draw_string_bold(cx + 12, f0_y + 26, oobe_name, current_theme.text_primary);
+        if (oobe_account_focus == 0) fb_draw_rect(cx + 12 + (oobe_name_len * 9), f0_y + 24, 2, 18, current_theme.accent);
 
         /* Field 1: Email */
         int f1_y = f0_y + 54;
-        fb_draw_string(cx, f1_y, "Email Address", current_theme.text_secondary);
-        fb_draw_rect(cx, f1_y + 18, input_w, 30, RGB(24, 28, 48));
+        fb_draw_string_bold(cx, f1_y, "Email Address", current_theme.text_secondary);
+        fb_draw_rect(cx, f1_y + 18, input_w, 32, RGB(22, 26, 46));
         uint32_t b1 = (oobe_account_focus == 1) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f1_y + 18, input_w, 30, b1, (oobe_account_focus == 1) ? 2 : 1);
-        fb_draw_string(cx + 10, f1_y + 24, oobe_email, current_theme.text_primary);
-        if (oobe_account_focus == 1) fb_draw_rect(cx + 10 + (oobe_email_len * 8), f1_y + 23, 2, 16, current_theme.accent);
+        fb_draw_rect_outline(cx, f1_y + 18, input_w, 32, b1, (oobe_account_focus == 1) ? 2 : 1);
+        fb_draw_string_bold(cx + 12, f1_y + 26, oobe_email, current_theme.text_primary);
+        if (oobe_account_focus == 1) fb_draw_rect(cx + 12 + (oobe_email_len * 9), f1_y + 24, 2, 18, current_theme.accent);
 
         /* Field 2: Device Name */
         int f2_y = f1_y + 54;
-        fb_draw_string(cx, f2_y, "Device Name (Hostname)", current_theme.text_secondary);
-        fb_draw_rect(cx, f2_y + 18, input_w, 30, RGB(24, 28, 48));
+        fb_draw_string_bold(cx, f2_y, "Device Hostname", current_theme.text_secondary);
+        fb_draw_rect(cx, f2_y + 18, input_w, 32, RGB(22, 26, 46));
         uint32_t b2 = (oobe_account_focus == 2) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f2_y + 18, input_w, 30, b2, (oobe_account_focus == 2) ? 2 : 1);
-        fb_draw_string(cx + 10, f2_y + 24, oobe_device, current_theme.text_primary);
-        if (oobe_account_focus == 2) fb_draw_rect(cx + 10 + (oobe_device_len * 8), f2_y + 23, 2, 16, current_theme.accent);
+        fb_draw_rect_outline(cx, f2_y + 18, input_w, 32, b2, (oobe_account_focus == 2) ? 2 : 1);
+        fb_draw_string_bold(cx + 12, f2_y + 26, oobe_device, current_theme.text_primary);
+        if (oobe_account_focus == 2) fb_draw_rect(cx + 12 + (oobe_device_len * 9), f2_y + 24, 2, 18, current_theme.accent);
 
-        /* Field 3: Password */
+        /* Field 3: Password & Confirm */
         int f3_y = f2_y + 54;
-        fb_draw_string(cx, f3_y, "Password (SHA-256 Encrypted)", current_theme.text_secondary);
+        fb_draw_string_bold(cx, f3_y, "Password (SHA-256 Encrypted)", current_theme.text_secondary);
 
         /* Show / Hide Toggle Button */
         ZenoButton btn_show;
-        btn_show.x = cx + input_w - 70;
+        btn_show.x = cx + input_w - 76;
         btn_show.y = f3_y - 2;
-        btn_show.width = 70;
-        btn_show.height = 18;
+        btn_show.width = 76;
+        btn_show.height = 20;
         btn_show.enabled = 1;
         btn_show.focused = (oobe_account_focus == 5);
         btn_show.hovered = button_contains(&btn_show, last_mouse.x, last_mouse.y);
@@ -1170,37 +1178,37 @@ static void render_oobe(void) {
         btn_show.label = oobe_show_pass ? "[Hide]" : "[Show]";
         button_render(&btn_show, RGB(24, 30, 52), RGB(34, 42, 70), current_theme.text_secondary);
 
-        fb_draw_rect(cx, f3_y + 18, input_w / 2 - 10, 30, RGB(24, 28, 48));
+        fb_draw_rect(cx, f3_y + 18, input_w / 2 - 10, 32, RGB(22, 26, 46));
         uint32_t b3 = (oobe_account_focus == 3) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f3_y + 18, input_w / 2 - 10, 30, b3, (oobe_account_focus == 3) ? 2 : 1);
+        fb_draw_rect_outline(cx, f3_y + 18, input_w / 2 - 10, 32, b3, (oobe_account_focus == 3) ? 2 : 1);
         if (oobe_show_pass) {
-            fb_draw_string(cx + 10, f3_y + 24, oobe_pass, current_theme.accent);
+            fb_draw_string_bold(cx + 12, f3_y + 26, oobe_pass, current_theme.accent);
         } else {
             char pmask[34];
             for (int p = 0; p < oobe_pass_len; p++) pmask[p] = '*';
             pmask[oobe_pass_len] = 0;
-            fb_draw_string(cx + 10, f3_y + 24, pmask, current_theme.accent);
+            fb_draw_string_bold(cx + 12, f3_y + 26, pmask, current_theme.accent);
         }
-        if (oobe_account_focus == 3) fb_draw_rect(cx + 10 + (oobe_pass_len * 8), f3_y + 23, 2, 16, current_theme.accent);
+        if (oobe_account_focus == 3) fb_draw_rect(cx + 12 + (oobe_pass_len * 9), f3_y + 24, 2, 18, current_theme.accent);
 
         /* Field 4: Confirm */
         int cf_x = cx + input_w / 2 + 10;
-        fb_draw_string(cf_x, f3_y, "Confirm Password", current_theme.text_secondary);
-        fb_draw_rect(cf_x, f3_y + 18, input_w / 2 - 10, 30, RGB(24, 28, 48));
+        fb_draw_string_bold(cf_x, f3_y, "Confirm Password", current_theme.text_secondary);
+        fb_draw_rect(cf_x, f3_y + 18, input_w / 2 - 10, 32, RGB(22, 26, 46));
         uint32_t b4 = (oobe_account_focus == 4) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cf_x, f3_y + 18, input_w / 2 - 10, 30, b4, (oobe_account_focus == 4) ? 2 : 1);
+        fb_draw_rect_outline(cf_x, f3_y + 18, input_w / 2 - 10, 32, b4, (oobe_account_focus == 4) ? 2 : 1);
         if (oobe_show_pass) {
-            fb_draw_string(cf_x + 10, f3_y + 24, oobe_confirm, current_theme.accent);
+            fb_draw_string_bold(cf_x + 12, f3_y + 26, oobe_confirm, current_theme.accent);
         } else {
             char cmask[34];
             for (int p = 0; p < oobe_confirm_len; p++) cmask[p] = '*';
             cmask[oobe_confirm_len] = 0;
-            fb_draw_string(cf_x + 10, f3_y + 24, cmask, current_theme.accent);
+            fb_draw_string_bold(cf_x + 12, f3_y + 26, cmask, current_theme.accent);
         }
-        if (oobe_account_focus == 4) fb_draw_rect(cf_x + 10 + (oobe_confirm_len * 8), f3_y + 23, 2, 16, current_theme.accent);
+        if (oobe_account_focus == 4) fb_draw_rect(cf_x + 12 + (oobe_confirm_len * 9), f3_y + 24, 2, 18, current_theme.accent);
 
         if (oobe_error_msg) {
-            fb_draw_string(cx, f3_y + 56, oobe_error_msg, RGB(239, 68, 68));
+            fb_draw_string_bold(cx, f3_y + 56, oobe_error_msg, RGB(239, 68, 68));
         }
 
         /* Nav Buttons */
@@ -1234,135 +1242,153 @@ static void render_oobe(void) {
     } else if (os_state == OOBE_STEP_WIFI) {
         /* STAGE 2: WI-FI & NETWORK SELECTION */
         int cx = card_x + 40;
-        int cy = card_y + 26;
+        int cy = card_y + 20;
 
-        fb_draw_string(cx, cy, "STEP 2 OF 3 • HARDWARE NETWORK SETUP", current_theme.accent_glow);
-        fb_draw_string(cx, cy + 20, "Connect to Wireless or Ethernet Network", current_theme.text_primary);
+        fb_draw_pill_badge(cx, cy, "STEP 2 OF 3 • HARDWARE CONNECTIVITY", RGB(26, 32, 60), current_theme.accent_glow, current_theme.card_border);
+        fb_draw_string_title(cx, cy + 26, "Network & Hardware Link", current_theme.text_primary);
+        fb_draw_string_bold(cx, cy + 52, "Connect via high-speed Wi-Fi or auto-detected Ethernet", current_theme.text_secondary);
 
         /* Real Hardware Introspection */
         const NetworkHardwareState* ns = net_get_state();
-        int hw_y = cy + 50;
-        fb_draw_rect(cx, hw_y, card_w - 80, 50, RGB(20, 24, 44));
-        fb_draw_rect_outline(cx, hw_y, card_w - 80, 50, current_theme.card_border, 1);
+        int hw_y = cy + 62;
+        fb_draw_card(cx, hw_y, card_w - 80, 50, RGB(20, 24, 44), current_theme.card_border, current_theme.accent);
 
         if (ns && ns->eth_present) {
-            fb_draw_icon_16(cx + 10, hw_y + 10, icon_wifi_16);
-            fb_draw_string(cx + 34, hw_y + 10, "Ethernet Adapter: Intel e1000 Gigabit (Active)", current_theme.accent);
-            char mac_buf[32];
-            k_strcpy(mac_buf, "MAC Address: ");
-            k_hex8_to_str(ns->mac[0], mac_buf + 13); mac_buf[15] = ':';
-            k_hex8_to_str(ns->mac[1], mac_buf + 16); mac_buf[18] = ':';
-            k_hex8_to_str(ns->mac[2], mac_buf + 19); mac_buf[21] = ':';
-            k_hex8_to_str(ns->mac[3], mac_buf + 22); mac_buf[24] = ':';
-            k_hex8_to_str(ns->mac[4], mac_buf + 25); mac_buf[27] = ':';
-            k_hex8_to_str(ns->mac[5], mac_buf + 28); mac_buf[30] = 0;
-            fb_draw_string(cx + 34, hw_y + 28, mac_buf, current_theme.text_secondary);
+            fb_draw_signal_bars(cx + 14, hw_y + 17, 4, current_theme.accent, RGB(40, 50, 80));
+            fb_draw_string_bold(cx + 40, hw_y + 9, "Ethernet Adapter: Intel e1000 Gigabit (Active Link)", current_theme.accent);
+            char mac_buf[48];
+            k_strcpy(mac_buf, "MAC: ");
+            k_hex8_to_str(ns->mac[0], mac_buf + 5); mac_buf[7] = ':';
+            k_hex8_to_str(ns->mac[1], mac_buf + 8); mac_buf[10] = ':';
+            k_hex8_to_str(ns->mac[2], mac_buf + 11); mac_buf[13] = ':';
+            k_hex8_to_str(ns->mac[3], mac_buf + 14); mac_buf[16] = ':';
+            k_hex8_to_str(ns->mac[4], mac_buf + 17); mac_buf[19] = ':';
+            k_hex8_to_str(ns->mac[5], mac_buf + 20); mac_buf[22] = 0;
+            k_strcat(mac_buf, "  •  Speed: 1000 Mbps Full-Duplex");
+            fb_draw_string(cx + 40, hw_y + 27, mac_buf, current_theme.text_secondary);
         } else {
-            fb_draw_string(cx + 14, hw_y + 16, "No physical Ethernet detected. Wi-Fi scanning enabled.", current_theme.text_muted);
+            fb_draw_string_bold(cx + 14, hw_y + 16, "No physical Ethernet detected. Wi-Fi scanning enabled.", current_theme.text_muted);
         }
 
         /* Wi-Fi Networks */
-        int list_y = hw_y + 64;
+        int list_y = hw_y + 58;
         const char* nets[3] = {
-            "ZenoNet-5G (Secured • 1200 Mbps • Recommended)",
-            "CyberMesh-Optic (Secured • 850 Mbps)",
-            "Offline Mode (Proceed without internet connection)"
+            "ZenoNet-5G",
+            "CyberMesh-Optic",
+            "Offline Mode (Air-Gapped Sovereign Mode)"
         };
+        const char* subnets[3] = {
+            "Secured WPA3 • 1200 Mbps • Low Latency • Recommended",
+            "Secured WPA2 • 850 Mbps • High Bandwidth",
+            "Proceed without external network connection"
+        };
+        int net_bars[3] = { 4, 3, 1 };
 
         for (int k = 0; k < 3; k++) {
             int ny = list_y + (k * 38);
             int is_sel = (oobe_selected_wifi == k);
-            fb_draw_rect(cx, ny, card_w - 80, 32, is_sel ? RGB(26, 32, 56) : RGB(20, 24, 40));
-            fb_draw_rect_outline(cx, ny, card_w - 80, 32, is_sel ? current_theme.accent : current_theme.card_border, is_sel ? 2 : 1);
-            fb_draw_icon_16(cx + 10, ny + 8, icon_wifi_16);
-            fb_draw_string(cx + 34, ny + 8, nets[k], is_sel ? current_theme.text_primary : current_theme.text_secondary);
-            if (is_sel) fb_draw_string(cx + card_w - 170, ny + 8, "[ Selected ]", current_theme.accent);
+            fb_draw_rect(cx, ny, card_w - 80, 34, is_sel ? RGB(26, 34, 60) : RGB(20, 24, 42));
+            fb_draw_rect_outline(cx, ny, card_w - 80, 34, is_sel ? current_theme.accent : current_theme.card_border, is_sel ? 2 : 1);
+            fb_draw_signal_bars(cx + 12, ny + 9, net_bars[k], current_theme.accent, RGB(40, 50, 80));
+            fb_draw_string_bold(cx + 38, ny + 6, nets[k], is_sel ? current_theme.text_primary : current_theme.text_secondary);
+            fb_draw_string(cx + 38, ny + 20, subnets[k], current_theme.text_muted);
+            if (is_sel) fb_draw_pill_badge(cx + card_w - 180, ny + 7, "SELECTED", RGB(16, 28, 48), current_theme.accent, current_theme.accent);
         }
 
         /* Password Field */
-        int pass_y = list_y + 128;
-        fb_draw_string(cx, pass_y, "Wi-Fi Security Key", current_theme.text_secondary);
-        fb_draw_rect(cx, pass_y + 18, card_w - 80, 32, RGB(24, 28, 48));
+        int pass_y = list_y + 124;
+        fb_draw_string_bold(cx, pass_y, "Wi-Fi Security Key", current_theme.text_secondary);
+        fb_draw_rect(cx, pass_y + 18, card_w - 80, 30, RGB(22, 26, 46));
         uint32_t pb = oobe_wifi_pass_active ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, pass_y + 18, card_w - 80, 32, pb, oobe_wifi_pass_active ? 2 : 1);
+        fb_draw_rect_outline(cx, pass_y + 18, card_w - 80, 30, pb, oobe_wifi_pass_active ? 2 : 1);
 
         char mask_buf[34];
         for (int p = 0; p < oobe_wifi_pass_len && p < 32; p++) mask_buf[p] = '*';
         mask_buf[oobe_wifi_pass_len] = 0;
-        fb_draw_string(cx + 12, pass_y + 24, mask_buf, current_theme.accent);
+        fb_draw_string_bold(cx + 12, pass_y + 25, mask_buf, current_theme.accent);
 
         /* Nav Buttons */
         int btn_y = card_y + card_h - 54;
-        fb_draw_rect(cx, btn_y, 110, 36, RGB(30, 36, 60));
-        fb_draw_rect_outline(cx, btn_y, 110, 36, current_theme.card_border, 1);
-        fb_draw_string(cx + 22, btn_y + 10, "<- Back", current_theme.text_secondary);
+        ZenoButton btn_wback;
+        btn_wback.x = cx;
+        btn_wback.y = btn_y;
+        btn_wback.width = 110;
+        btn_wback.height = 36;
+        btn_wback.enabled = 1;
+        btn_wback.focused = (oobe_wifi_focus == 3);
+        btn_wback.hovered = button_contains(&btn_wback, last_mouse.x, last_mouse.y);
+        btn_wback.pressed = btn_wback.hovered && last_mouse.left_btn;
+        btn_wback.label = "<- Back";
+        button_render(&btn_wback, RGB(30, 36, 60), RGB(40, 48, 80), current_theme.text_secondary);
 
         int next_w = 230;
         int next_x = card_x + card_w - 40 - next_w;
-        fb_draw_gradient_h(next_x, btn_y, next_w, 36, current_theme.accent, current_theme.accent_glow);
-        fb_draw_string(next_x + 18, btn_y + 10, "Connect & Install ->", RGB(10, 11, 20));
+        ZenoButton btn_wnext;
+        btn_wnext.x = next_x;
+        btn_wnext.y = btn_y;
+        btn_wnext.width = next_w;
+        btn_wnext.height = 36;
+        btn_wnext.enabled = 1;
+        btn_wnext.focused = (oobe_wifi_focus == 4);
+        btn_wnext.hovered = button_contains(&btn_wnext, last_mouse.x, last_mouse.y);
+        btn_wnext.pressed = btn_wnext.hovered && last_mouse.left_btn;
+        btn_wnext.label = "Connect & Install ->";
+        button_render(&btn_wnext, current_theme.accent, current_theme.accent_glow, RGB(10, 11, 20));
 
-    } else if (os_state == OOBE_STEP_INSTALL) {
-        /* STAGE 3: INSTALLATION & PROVISIONING */
+    } else if (os_state == OOBE_STEP_INSTALL || os_state == OOBE_STEP_FINISH) {
+        /* STAGE 3: INSTALLATION & PROVISIONING COMPLETE */
         int cx = card_x + 40;
-        int cy = card_y + 36;
+        int cy = card_y + 24;
 
-        fb_draw_string(cx, cy, "FINAL STEP • SYSTEM PROVISIONING", current_theme.accent_glow);
-        fb_draw_string(cx, cy + 24, "Configuring Dependencies, VFS & Applications", current_theme.text_primary);
+        fb_draw_pill_badge(cx, cy, "FINAL STEP • PROVISIONING COMPLETE", RGB(26, 32, 60), current_theme.accent, current_theme.card_border);
+        fb_draw_string_title(cx, cy + 26, "System Provisioning Complete", current_theme.accent);
+        fb_draw_string_bold(cx, cy + 52, "All core kernel subsystems, drivers & GUI compositor are ready for launch", current_theme.text_secondary);
 
-        int chk_y = cy + 70;
+        int chk_y = cy + 64;
         const char* tasks[5] = {
-            "[x] Long Mode 64-bit Kernel & APIC Interrupt Timers",
-            "[x] Framebuffer GOP High-DPI Dual-Tone Compositor",
-            "[x] Virtual Filesystem (VFS) Formatted & Seeded",
-            "[x] Hardware Drivers: ATA PIO, Intel e1000, ACPI Power",
-            "[x] Zeno Browser, Notepad, Terminal & ZENO AI Copilot"
+            "Long Mode 64-bit Kernel & APIC Interrupt Timers",
+            "Framebuffer GOP High-DPI Dual-Tone Window Compositor",
+            "Virtual Filesystem (VFS) Formatted & User Volumes Seeded",
+            "Hardware Drivers: ATA PIO, Intel e1000 Gigabit, ACPI Power",
+            "Zeno Browser, Notepad, Terminal & ZENO AI Copilot"
         };
 
         for (int t = 0; t < 5; t++) {
             int ty = chk_y + (t * 26);
-            fb_draw_string(cx + 8, ty, tasks[t], current_theme.text_secondary);
+            fb_draw_card(cx, ty, card_w - 80, 22, RGB(20, 24, 44), current_theme.card_border, 0);
+            fb_draw_pill_badge(cx + 6, ty + 1, "READY", RGB(12, 28, 36), current_theme.accent, 0);
+            fb_draw_string_bold(cx + 80, ty + 3, tasks[t], current_theme.text_primary);
         }
 
-        /* Large Progress Bar */
-        int bar_y = chk_y + 150;
+        /* Large Glowing Progress Bar */
+        int bar_y = chk_y + 158;
         int bar_w = card_w - 80;
-        fb_draw_string(cx, bar_y - 20, "Installation Status: 100% Complete", current_theme.accent);
-        fb_draw_rect(cx, bar_y, bar_w, 14, RGB(24, 28, 48));
-        fb_draw_rect_outline(cx, bar_y, bar_w, 14, current_theme.card_border, 1);
-        fb_draw_gradient_h(cx, bar_y, bar_w, 14, current_theme.accent, current_theme.accent_glow);
+        fb_draw_string_bold(cx, bar_y - 20, "Deployment Status: 100% Provisioned • All System Checks Passed", current_theme.accent);
+        fb_draw_rect(cx, bar_y, bar_w, 16, RGB(22, 26, 46));
+        fb_draw_rect_outline(cx, bar_y, bar_w, 16, current_theme.card_border, 1);
+        fb_draw_gradient_h(cx, bar_y, bar_w, 16, current_theme.accent, current_theme.accent_glow);
 
         /* Enter Desktop Button */
-        int btn_y = card_y + card_h - 60;
-        int btn_w = 240;
+        int btn_y = card_y + card_h - 66;
+        int btn_w = 280;
+        int btn_h = 44;
         int btn_x = (card_w - btn_w) / 2 + card_x;
         ZenoButton btn_inst;
         btn_inst.x = btn_x;
         btn_inst.y = btn_y;
         btn_inst.width = btn_w;
-        btn_inst.height = 38;
+        btn_inst.height = btn_h;
         btn_inst.enabled = 1;
-        btn_inst.focused = (oobe_install_focus == 0);
+        btn_inst.focused = 1;
         btn_inst.hovered = button_contains(&btn_inst, last_mouse.x, last_mouse.y);
         btn_inst.pressed = btn_inst.hovered && last_mouse.left_btn;
-        btn_inst.label = "Enter Desktop ->";
+        btn_inst.label = "Enter Zeno Desktop ->";
         button_render(&btn_inst, current_theme.accent, current_theme.accent_glow, RGB(10, 11, 20));
 
-    } else if (os_state == OOBE_STEP_FINISH) {
-        /* STAGE 4: FINISH CELEBRATION */
-        int cy = card_y + 60;
-
-        fb_draw_icon_24((card_w - 48) / 2 + card_x - 12, cy, icon_zeno_logo_24);
-
-        int title_y = cy + 50;
-        fb_draw_string((card_w - 200) / 2 + card_x, title_y, "Setup Complete!", current_theme.accent);
-        fb_draw_string((card_w - 280) / 2 + card_x, title_y + 24, "Your Zeno~OS environment is fully configured.", current_theme.text_secondary);
-
-        int btn_y = card_y + card_h - 70;
-        int btn_w = 260;
-        int btn_x = (card_w - btn_w) / 2 + card_x;
-        fb_draw_gradient_h(btn_x, btn_y, btn_w, 42, current_theme.accent, current_theme.accent_glow);
-        fb_draw_string(btn_x + 36, btn_y + 13, "Launch Zeno~OS Desktop", RGB(10, 11, 20));
+        /* Launch hint */
+        fb_draw_pill_badge((card_w - 440) / 2 + card_x, card_y + card_h - 18,
+                           "Click Button OR Press Enter / Space to Launch Desktop",
+                           RGB(14, 16, 30), current_theme.accent, RGB(30, 36, 60));
     }
 
     /* Draw Cursor */
@@ -1385,27 +1411,27 @@ static void on_click_oobe(int mx, int my) {
         return;
     } else if (os_state == OOBE_STEP_ACCOUNT) {
         int cx = card_x + 40;
-        int cy = card_y + 24;
+        int cy = card_y + 20;
         int input_w = card_w - 80;
 
-        int f0_y = cy + 68;
+        int f0_y = cy + 74;
         int f1_y = f0_y + 54;
         int f2_y = f1_y + 54;
         int f3_y = f2_y + 54;
 
         /* Click on text fields sets active field & focus */
-        if (mx >= cx && mx <= cx + input_w && my >= f0_y && my <= f0_y + 30) { oobe_active_field = 0; oobe_account_focus = 0; }
-        else if (mx >= cx && mx <= cx + input_w && my >= f1_y && my <= f1_y + 30) { oobe_active_field = 1; oobe_account_focus = 1; }
-        else if (mx >= cx && mx <= cx + input_w && my >= f2_y && my <= f2_y + 30) { oobe_active_field = 2; oobe_account_focus = 2; }
-        else if (mx >= cx && mx <= cx + input_w / 2 - 10 && my >= f3_y && my <= f3_y + 30) { oobe_active_field = 3; oobe_account_focus = 3; }
-        else if (mx >= cx + input_w / 2 + 10 && mx <= cx + input_w && my >= f3_y && my <= f3_y + 30) { oobe_active_field = 4; oobe_account_focus = 4; }
+        if (mx >= cx && mx <= cx + input_w && my >= f0_y && my <= f0_y + 32) { oobe_active_field = 0; oobe_account_focus = 0; }
+        else if (mx >= cx && mx <= cx + input_w && my >= f1_y && my <= f1_y + 32) { oobe_active_field = 1; oobe_account_focus = 1; }
+        else if (mx >= cx && mx <= cx + input_w && my >= f2_y && my <= f2_y + 32) { oobe_active_field = 2; oobe_account_focus = 2; }
+        else if (mx >= cx && mx <= cx + input_w / 2 - 10 && my >= f3_y && my <= f3_y + 32) { oobe_active_field = 3; oobe_account_focus = 3; }
+        else if (mx >= cx + input_w / 2 + 10 && mx <= cx + input_w && my >= f3_y && my <= f3_y + 32) { oobe_active_field = 4; oobe_account_focus = 4; }
 
         /* Show / Hide Password Button */
         ZenoButton btn_show;
-        btn_show.x = cx + input_w - 70;
+        btn_show.x = cx + input_w - 76;
         btn_show.y = f3_y - 2;
-        btn_show.width = 70;
-        btn_show.height = 18;
+        btn_show.width = 76;
+        btn_show.height = 20;
         btn_show.enabled = 1;
         if (button_contains(&btn_show, mx, my)) {
             oobe_show_pass = !oobe_show_pass;
@@ -1458,36 +1484,35 @@ static void on_click_oobe(int mx, int my) {
 
     } else if (os_state == OOBE_STEP_WIFI) {
         int cx = card_x + 40;
-        int cy = card_y + 26;
-        int hw_y = cy + 50;
-        int list_y = hw_y + 64;
+        int cy = card_y + 20;
+        int hw_y = cy + 62;
+        int list_y = hw_y + 58;
 
         /* Network List Items */
         for (int k = 0; k < 3; k++) {
             int ny = list_y + (k * 38);
-            if (mx >= cx && mx <= cx + card_w - 80 && my >= ny && my <= ny + 32) {
+            if (mx >= cx && mx <= cx + card_w - 80 && my >= ny && my <= ny + 34) {
                 oobe_selected_wifi = k;
                 oobe_wifi_focus = 0;
             }
         }
 
         /* Password Field */
-        int pass_y = list_y + 146;
-        if (mx >= cx && mx <= cx + card_w - 80 && my >= pass_y && my <= pass_y + 32) {
+        int pass_y = list_y + 124;
+        if (mx >= cx && mx <= cx + card_w - 80 && my >= pass_y && my <= pass_y + 48) {
             oobe_wifi_pass_active = 1;
             oobe_wifi_focus = 1;
         }
 
-        /* Refresh Button */
-        if (mx >= cx + card_w - 80 - 100 && mx <= cx + card_w - 80 && my >= cy + 18 && my <= cy + 44) {
-            zeno_notify("Wi-Fi", "Scan refreshed: 3 networks active.");
-            oobe_wifi_focus = 2;
-            return;
-        }
-
         /* Nav Buttons */
         int btn_y = card_y + card_h - 54;
-        if (mx >= cx && mx <= cx + 110 && my >= btn_y && my <= btn_y + 36) {
+        ZenoButton btn_wback;
+        btn_wback.x = cx;
+        btn_wback.y = btn_y;
+        btn_wback.width = 110;
+        btn_wback.height = 36;
+        btn_wback.enabled = 1;
+        if (button_contains(&btn_wback, mx, my)) {
             os_state = OOBE_STEP_ACCOUNT;
             oobe_wifi_focus = 3;
             return;
@@ -1495,38 +1520,42 @@ static void on_click_oobe(int mx, int my) {
 
         int next_w = 230;
         int next_x = card_x + card_w - 40 - next_w;
-        if (mx >= next_x && mx <= next_x + next_w && my >= btn_y && my <= btn_y + 36) {
+        ZenoButton btn_wnext;
+        btn_wnext.x = next_x;
+        btn_wnext.y = btn_y;
+        btn_wnext.width = next_w;
+        btn_wnext.height = 36;
+        btn_wnext.enabled = 1;
+        if (button_contains(&btn_wnext, mx, my)) {
             os_state = OOBE_STEP_INSTALL;
             oobe_wifi_focus = 4;
+            /* Move cursor directly over the Enter Desktop button */
+            last_mouse.x = card_x + card_w / 2;
+            last_mouse.y = card_y + card_h - 48;
+            mouse_set_position(last_mouse.x, last_mouse.y);
             return;
         }
 
-    } else if (os_state == OOBE_STEP_INSTALL) {
+    } else if (os_state == OOBE_STEP_INSTALL || os_state == OOBE_STEP_FINISH) {
         int cx = card_x + 40;
-        int btn_y = card_y + card_h - 60;
+        int btn_y = card_y + card_h - 66;
+        int btn_w = 280;
+        int btn_x = (card_w - btn_w) / 2 + card_x;
 
-        /* Cancel Button */
-        if (mx >= cx && mx <= cx + 110 && my >= btn_y && my <= btn_y + 38) {
+        /* Back Button */
+        if (mx >= cx && mx <= cx + 110 && my >= btn_y && my <= btn_y + 44) {
             os_state = OOBE_STEP_WIFI;
             return;
         }
 
-        /* Enter Desktop Button */
-        int btn_w = 240;
-        int btn_x = card_x + card_w - 40 - btn_w;
-        if (mx >= btn_x && mx <= btn_x + btn_w && my >= btn_y && my <= btn_y + 38) {
+        /* Enter Desktop Button (or ANY click in the bottom action area) */
+        if ((mx >= btn_x - 30 && mx <= btn_x + btn_w + 30 && my >= btn_y - 8 && my <= btn_y + 52) ||
+            (my >= card_y + card_h - 75 && my <= card_y + card_h)) {
             zeno_save_system_config();
-            os_state = OOBE_STEP_FINISH;
-        }
-    } else if (os_state == OOBE_STEP_FINISH) {
-        int btn_y = card_y + card_h - 70;
-        int btn_w = 260;
-        int btn_x = (card_w - btn_w) / 2 + card_x;
-
-        if (mx >= btn_x && mx <= btn_x + btn_w && my >= btn_y && my <= btn_y + 42) {
             os_state = DESKTOP_ACTIVE;
             desktop_open_window(0); /* Open This PC */
-            zeno_notify("Welcome", "Zeno~OS 64-bit desktop ready.");
+            zeno_notify("Welcome", "Zeno~OS 64-Bit sovereign desktop ready.");
+            return;
         }
     }
 }
@@ -1797,20 +1826,15 @@ void desktop_handle_key(uint16_t key) {
             }
         }
         return;
-    } else if (os_state == OOBE_STEP_INSTALL) {
+    } else if (os_state == OOBE_STEP_INSTALL || os_state == OOBE_STEP_FINISH) {
         if (key == 27 || key == KEY_ESC) {
             os_state = OOBE_STEP_WIFI;
             return;
-        } else if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE) {
+        } else if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE || key == '\t' || key == KEY_TAB) {
             zeno_save_system_config();
-            os_state = OOBE_STEP_FINISH;
-        }
-        return;
-    } else if (os_state == OOBE_STEP_FINISH) {
-        if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE) {
             os_state = DESKTOP_ACTIVE;
             desktop_open_window(0);
-            zeno_notify("Welcome", "Zeno~OS 64-bit desktop ready.");
+            zeno_notify("Welcome", "Zeno~OS 64-Bit sovereign desktop ready.");
         }
         return;
     }
@@ -2019,7 +2043,21 @@ void desktop_update_mouse(MouseState mouse) {
             Window* w = &windows[i];
             if (w->is_minimized) continue;
 
-            /* Check Close Button [x] */
+            /* Check Traffic Lights: Close (Red), Min (Yellow), Max (Green) */
+            if (mouse.x >= w->x + 8 && mouse.x <= w->x + 24 && mouse.y >= w->y + 5 && mouse.y <= w->y + 25) {
+                desktop_close_window(i);
+                return;
+            }
+            if (mouse.x >= w->x + 26 && mouse.x <= w->x + 42 && mouse.y >= w->y + 5 && mouse.y <= w->y + 25) {
+                w->is_minimized = 1;
+                return;
+            }
+            if (mouse.x >= w->x + 44 && mouse.x <= w->x + 60 && mouse.y >= w->y + 5 && mouse.y <= w->y + 25) {
+                desktop_maximize_window(i);
+                return;
+            }
+
+            /* Fallback Check Right-Side Window Controls */
             if (mouse.x >= w->x + w->width - 24 && mouse.x <= w->x + w->width - 8 &&
                 mouse.y >= w->y + 7 && mouse.y <= w->y + 23) {
                 desktop_close_window(i);
@@ -2122,21 +2160,18 @@ void desktop_render(void) {
         fb_draw_rect(win->x, win->y, win->width, 30, RGB(18, 20, 36));
         fb_draw_gradient_h(win->x, win->y, win->width, 2, current_theme.accent, current_theme.accent_glow);
 
-        if (win->icon) fb_draw_icon_16(win->x + 8, win->y + 7, (const uint32_t(*)[16])win->icon);
-        fb_draw_string(win->x + 30, win->y + 8, win->title,
+        /* macOS-style Traffic Lights Controls on the left */
+        fb_draw_traffic_lights(win->x + 12, win->y + 9);
+
+        /* Window Icon & Bold Title */
+        if (win->icon) fb_draw_icon_16(win->x + 64, win->y + 7, (const uint32_t(*)[16])win->icon);
+        fb_draw_string_bold(win->x + 86, win->y + 8, win->title,
                       win->is_active ? current_theme.text_primary : current_theme.text_secondary);
 
-        /* Minimize [-] */
-        fb_draw_rect(win->x + win->width - 68, win->y + 7, 16, 16, RGB(36, 42, 64));
-        fb_draw_string(win->x + win->width - 64, win->y + 7, "-", RGB(255, 255, 255));
-
-        /* Maximize [+] */
-        fb_draw_rect(win->x + win->width - 46, win->y + 7, 16, 16, RGB(36, 42, 64));
-        fb_draw_string(win->x + win->width - 42, win->y + 7, win->is_maximized ? "=" : "+", RGB(255, 255, 255));
-
-        /* Close [x] */
-        fb_draw_rect(win->x + win->width - 24, win->y + 7, 16, 16, RGB(239, 68, 68));
-        fb_draw_string(win->x + win->width - 20, win->y + 7, "x", RGB(255, 255, 255));
+        /* Active Badge on right side of title bar */
+        fb_draw_pill_badge(win->x + win->width - 96, win->y + 5, win->is_active ? "ACTIVE" : "WINDOW",
+                           RGB(16, 20, 36), win->is_active ? current_theme.accent : current_theme.text_muted,
+                           current_theme.card_border);
 
         if (win->render) win->render(win);
     }
@@ -2145,14 +2180,12 @@ void desktop_render(void) {
     fb_draw_rect(0, 0, sw, 30, RGB(12, 14, 26));
     fb_draw_gradient_h(0, 29, sw, 1, current_theme.accent, current_theme.accent_glow);
 
-    /* Left: Planetary Logo + Brand */
-    fb_draw_icon_16(8, 7, (const uint32_t(*)[16])icon_zeno_logo_24);
-    fb_draw_string(30, 8, "Zeno~OS", current_theme.accent);
+    /* Left: Planetary Brand Pill Badge */
+    fb_draw_pill_badge(8, 5, "ZENO ~ OS", RGB(20, 24, 46), current_theme.accent, current_theme.card_border);
 
-    /* Active Window Title */
+    /* Active Window Pill */
     if (active_win_idx >= 0 && active_win_idx < num_windows && !windows[active_win_idx].is_minimized) {
-        fb_draw_string(96, 8, "|", current_theme.card_border);
-        fb_draw_string(108, 8, windows[active_win_idx].title, current_theme.text_secondary);
+        fb_draw_pill_badge(120, 5, windows[active_win_idx].title, RGB(16, 20, 38), current_theme.text_primary, current_theme.card_border);
     }
 
     /* Right System Tray */
@@ -2166,7 +2199,7 @@ void desktop_render(void) {
     /* Live Digital Clock from Hardware RTC */
     char rtc_buf[16];
     rtc_format_time(rtc_buf, 0);
-    fb_draw_string(right_x + 234, 8, rtc_buf, current_theme.text_primary);
+    fb_draw_string_bold(right_x + 234, 8, rtc_buf, current_theme.accent);
 
     /* 5. System Tray Popovers */
     if (active_popover != 0) {

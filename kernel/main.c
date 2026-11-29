@@ -120,11 +120,9 @@ void kmain(BootInfo* boot_info) {
             needs_render = 1;
         }
 
-        /* Legacy fallback: process any remaining scancodes */
+        /* Drain legacy buffer to keep it in sync without double-processing */
         while (keyboard_has_key()) {
-            char c = keyboard_get_char();
-            desktop_handle_key((uint16_t)c);
-            needs_render = 1;
+            (void)keyboard_get_char();
         }
 
         /* Periodic Timer Tick (every 500ms): live clock & notification expiry */
