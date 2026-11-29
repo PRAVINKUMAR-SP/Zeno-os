@@ -19,6 +19,7 @@
 #include "../task/task.h"
 #include "../drivers/usb/usb.h"
 #include "../drivers/power/battery.h"
+#include "../drivers/keyboard.h"
 
 static OSState os_state = OOBE_STEP_WELCOME;
 
@@ -80,6 +81,54 @@ static void adjust_volume(int delta) {
     zeno_audio_set_volume(v);
 }
 
+/* Accessibility & Focus State */
+static int oobe_account_focus = 0; /* 0..4=Fields, 5=ShowPass, 6=Back, 7=Next */
+static int oobe_show_pass = 0;     /* 0=Masked, 1=Plaintext */
+static int oobe_wifi_focus = 0;    /* 0=List, 1=Pass, 2=Refresh, 3=Back, 4=Connect */
+static int oobe_install_focus = 0;
+static int oobe_welcome_focus = 1;
+
+int button_contains(const ZenoButton* btn, int mouse_x, int mouse_y) {
+    if (!btn || !btn->enabled) return 0;
+    return mouse_x >= btn->x && mouse_y >= btn->y &&
+           mouse_x < btn->x + btn->width && mouse_y < btn->y + btn->height;
+}
+
+static void button_render(const ZenoButton* btn, uint32_t bg_normal, uint32_t bg_glow, uint32_t text_col) {
+    if (!btn) return;
+    int y_off = btn->pressed ? 1 : 0;
+    int x = btn->x;
+    int y = btn->y + y_off;
+    int w = btn->width;
+    int h = btn->height;
+
+    if (!btn->enabled) {
+        fb_draw_rect(x, y, w, h, RGB(22, 26, 44));
+        fb_draw_rect_outline(x, y, w, h, current_theme.card_border, 1);
+        if (btn->label) fb_draw_string(x + (w - (int)k_strlen(btn->label) * 8) / 2, y + (h - 14) / 2, btn->label, current_theme.text_muted);
+        return;
+    }
+
+    if (btn->hovered || btn->pressed) {
+        fb_draw_gradient_h(x, y, w, h, bg_glow, bg_normal);
+    } else {
+        fb_draw_gradient_h(x, y, w, h, bg_normal, bg_glow);
+    }
+
+    /* Focus Ring / Outline */
+    if (btn->focused) {
+        fb_draw_rect_outline(x - 2, y - 2, w + 4, h + 4, current_theme.accent, 2);
+    } else if (btn->hovered) {
+        fb_draw_rect_outline(x - 1, y - 1, w + 2, h + 2, current_theme.accent_glow, 1);
+    } else {
+        fb_draw_rect_outline(x, y, w, h, current_theme.card_border, 1);
+    }
+
+    if (btn->label) {
+        fb_draw_string(x + (w - (int)k_strlen(btn->label) * 8) / 2, y + (h - 14) / 2, btn->label, text_col);
+    }
+}
+
 /* Forward declarations */
 static void render_this_pc(Window* win);
 static void render_recycle_bin(Window* win);
@@ -92,11 +141,11 @@ static void render_files_sysmon(Window* win);
 
 static void on_click_recycle_bin(Window* win, int rel_x, int rel_y);
 static void on_click_notepad(Window* win, int rel_x, int rel_y);
-static void on_key_notepad(Window* win, char c);
+static void on_key_notepad(Window* win, uint16_t key);
 static void on_click_edge(Window* win, int rel_x, int rel_y);
 static void on_click_ai(Window* win, int rel_x, int rel_y);
 static void on_click_terminal(Window* win, int rel_x, int rel_y);
-static void on_key_terminal(Window* win, char c);
+static void on_key_terminal(Window* win, uint16_t key);
 static void on_click_settings(Window* win, int rel_x, int rel_y);
 static void on_click_files_sysmon(Window* win, int rel_x, int rel_y);
 
@@ -340,20 +389,32 @@ static void render_notepad(Window* win) {
     fb_draw_string(win->x + win->width - 200, sb_y + 3, "UTF-8 • VFS Mount", current_theme.text_muted);
 }
 
-static void on_key_notepad(Window* win, char c) {
+static void on_key_notepad(Window* win, uint16_t key) {
     (void)win;
-    if (c == '\b') {
+    if (key == KEY_CTRL_S) {
+        vfs_write_file("/documents/notes.txt", notepad_text, (size_t)notepad_len);
+        notepad_status_msg = "Successfully saved to /documents/notes.txt";
+        zeno_notify("Notepad", "Document saved to /documents/notes.txt");
+        return;
+    }
+    if (key == KEY_CTRL_N) {
+        notepad_len = 0;
+        notepad_text[0] = 0;
+        notepad_status_msg = "New document initialized.";
+        return;
+    }
+    if (key == '\b' || key == KEY_BACKSPACE) {
         if (notepad_len > 0) {
             notepad_len--;
             notepad_text[notepad_len] = 0;
         }
-    } else if (c == '\n') {
+    } else if (key == '\n' || key == KEY_ENTER) {
         if (notepad_len < NOTEPAD_MAX - 2) {
             notepad_text[notepad_len++] = '\n';
             notepad_text[notepad_len] = 0;
         }
-    } else if (c >= 32 && c <= 126 && notepad_len < NOTEPAD_MAX - 2) {
-        notepad_text[notepad_len++] = c;
+    } else if (key >= 32 && key <= 126 && notepad_len < NOTEPAD_MAX - 2) {
+        notepad_text[notepad_len++] = (char)key;
         notepad_text[notepad_len] = 0;
     }
 }
@@ -736,17 +797,17 @@ static void render_terminal(Window* win) {
     fb_draw_rect(cx + 88 + (term_input_len * 8), prompt_y + 2, 8, 14, current_theme.accent);
 }
 
-static void on_key_terminal(Window* win, char c) {
+static void on_key_terminal(Window* win, uint16_t key) {
     (void)win;
-    if (c == '\n') {
+    if (key == '\n' || key == KEY_ENTER) {
         term_execute_cmd();
-    } else if (c == '\b') {
+    } else if (key == '\b' || key == KEY_BACKSPACE) {
         if (term_input_len > 0) {
             term_input_len--;
             term_input[term_input_len] = 0;
         }
-    } else if (c >= 32 && c <= 126 && term_input_len < TERM_LINE_LEN - 2) {
-        term_input[term_input_len++] = c;
+    } else if (key >= 32 && key <= 126 && term_input_len < TERM_LINE_LEN - 2) {
+        term_input[term_input_len++] = (char)key;
         term_input[term_input_len] = 0;
     }
 }
@@ -1043,13 +1104,17 @@ static void render_oobe(void) {
         fb_draw_string(f3_x + 12, feat_y + 54, "Zeno Browser, and", current_theme.text_muted);
         fb_draw_string(f3_x + 12, feat_y + 72, "ZENO AI Copilot.", current_theme.text_muted);
 
-        int btn_w = 220;
-        int btn_h = 44;
-        int btn_x = (card_w - btn_w) / 2 + card_x;
-        int btn_y = card_y + card_h - 70;
-
-        fb_draw_gradient_h(btn_x, btn_y, btn_w, btn_h, current_theme.accent, current_theme.accent_glow);
-        fb_draw_string(btn_x + 46, btn_y + 14, "Start Setup  ->", RGB(10, 11, 20));
+        ZenoButton btn_start;
+        btn_start.x = (card_w - 220) / 2 + card_x;
+        btn_start.y = card_y + card_h - 70;
+        btn_start.width = 220;
+        btn_start.height = 44;
+        btn_start.enabled = 1;
+        btn_start.focused = (oobe_welcome_focus == 1);
+        btn_start.hovered = button_contains(&btn_start, last_mouse.x, last_mouse.y);
+        btn_start.pressed = btn_start.hovered && last_mouse.left_btn;
+        btn_start.label = "Start Setup  ->";
+        button_render(&btn_start, current_theme.accent, current_theme.accent_glow, RGB(10, 11, 20));
 
     } else if (os_state == OOBE_STEP_ACCOUNT) {
         /* STAGE 1: ACCOUNT & DEVICE SETUP */
@@ -1065,52 +1130,74 @@ static void render_oobe(void) {
         int f0_y = cy + 50;
         fb_draw_string(cx, f0_y, "Full Name", current_theme.text_secondary);
         fb_draw_rect(cx, f0_y + 18, input_w, 30, RGB(24, 28, 48));
-        uint32_t b0 = (oobe_active_field == 0) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f0_y + 18, input_w, 30, b0, (oobe_active_field == 0) ? 2 : 1);
+        uint32_t b0 = (oobe_account_focus == 0) ? current_theme.accent : current_theme.card_border;
+        fb_draw_rect_outline(cx, f0_y + 18, input_w, 30, b0, (oobe_account_focus == 0) ? 2 : 1);
         fb_draw_string(cx + 10, f0_y + 24, oobe_name, current_theme.text_primary);
-        if (oobe_active_field == 0) fb_draw_rect(cx + 10 + (oobe_name_len * 8), f0_y + 23, 2, 16, current_theme.accent);
+        if (oobe_account_focus == 0) fb_draw_rect(cx + 10 + (oobe_name_len * 8), f0_y + 23, 2, 16, current_theme.accent);
 
         /* Field 1: Email */
         int f1_y = f0_y + 54;
         fb_draw_string(cx, f1_y, "Email Address", current_theme.text_secondary);
         fb_draw_rect(cx, f1_y + 18, input_w, 30, RGB(24, 28, 48));
-        uint32_t b1 = (oobe_active_field == 1) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f1_y + 18, input_w, 30, b1, (oobe_active_field == 1) ? 2 : 1);
+        uint32_t b1 = (oobe_account_focus == 1) ? current_theme.accent : current_theme.card_border;
+        fb_draw_rect_outline(cx, f1_y + 18, input_w, 30, b1, (oobe_account_focus == 1) ? 2 : 1);
         fb_draw_string(cx + 10, f1_y + 24, oobe_email, current_theme.text_primary);
-        if (oobe_active_field == 1) fb_draw_rect(cx + 10 + (oobe_email_len * 8), f1_y + 23, 2, 16, current_theme.accent);
+        if (oobe_account_focus == 1) fb_draw_rect(cx + 10 + (oobe_email_len * 8), f1_y + 23, 2, 16, current_theme.accent);
 
         /* Field 2: Device Name */
         int f2_y = f1_y + 54;
         fb_draw_string(cx, f2_y, "Device Name (Hostname)", current_theme.text_secondary);
         fb_draw_rect(cx, f2_y + 18, input_w, 30, RGB(24, 28, 48));
-        uint32_t b2 = (oobe_active_field == 2) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f2_y + 18, input_w, 30, b2, (oobe_active_field == 2) ? 2 : 1);
+        uint32_t b2 = (oobe_account_focus == 2) ? current_theme.accent : current_theme.card_border;
+        fb_draw_rect_outline(cx, f2_y + 18, input_w, 30, b2, (oobe_account_focus == 2) ? 2 : 1);
         fb_draw_string(cx + 10, f2_y + 24, oobe_device, current_theme.text_primary);
-        if (oobe_active_field == 2) fb_draw_rect(cx + 10 + (oobe_device_len * 8), f2_y + 23, 2, 16, current_theme.accent);
+        if (oobe_account_focus == 2) fb_draw_rect(cx + 10 + (oobe_device_len * 8), f2_y + 23, 2, 16, current_theme.accent);
 
         /* Field 3: Password */
         int f3_y = f2_y + 54;
         fb_draw_string(cx, f3_y, "Password (SHA-256 Encrypted)", current_theme.text_secondary);
+
+        /* Show / Hide Toggle Button */
+        ZenoButton btn_show;
+        btn_show.x = cx + input_w - 70;
+        btn_show.y = f3_y - 2;
+        btn_show.width = 70;
+        btn_show.height = 18;
+        btn_show.enabled = 1;
+        btn_show.focused = (oobe_account_focus == 5);
+        btn_show.hovered = button_contains(&btn_show, last_mouse.x, last_mouse.y);
+        btn_show.pressed = btn_show.hovered && last_mouse.left_btn;
+        btn_show.label = oobe_show_pass ? "[Hide]" : "[Show]";
+        button_render(&btn_show, RGB(24, 30, 52), RGB(34, 42, 70), current_theme.text_secondary);
+
         fb_draw_rect(cx, f3_y + 18, input_w / 2 - 10, 30, RGB(24, 28, 48));
-        uint32_t b3 = (oobe_active_field == 3) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cx, f3_y + 18, input_w / 2 - 10, 30, b3, (oobe_active_field == 3) ? 2 : 1);
-        char pmask[34];
-        for (int p = 0; p < oobe_pass_len; p++) pmask[p] = '*';
-        pmask[oobe_pass_len] = 0;
-        fb_draw_string(cx + 10, f3_y + 24, pmask, current_theme.accent);
-        if (oobe_active_field == 3) fb_draw_rect(cx + 10 + (oobe_pass_len * 8), f3_y + 23, 2, 16, current_theme.accent);
+        uint32_t b3 = (oobe_account_focus == 3) ? current_theme.accent : current_theme.card_border;
+        fb_draw_rect_outline(cx, f3_y + 18, input_w / 2 - 10, 30, b3, (oobe_account_focus == 3) ? 2 : 1);
+        if (oobe_show_pass) {
+            fb_draw_string(cx + 10, f3_y + 24, oobe_pass, current_theme.accent);
+        } else {
+            char pmask[34];
+            for (int p = 0; p < oobe_pass_len; p++) pmask[p] = '*';
+            pmask[oobe_pass_len] = 0;
+            fb_draw_string(cx + 10, f3_y + 24, pmask, current_theme.accent);
+        }
+        if (oobe_account_focus == 3) fb_draw_rect(cx + 10 + (oobe_pass_len * 8), f3_y + 23, 2, 16, current_theme.accent);
 
         /* Field 4: Confirm */
         int cf_x = cx + input_w / 2 + 10;
         fb_draw_string(cf_x, f3_y, "Confirm Password", current_theme.text_secondary);
         fb_draw_rect(cf_x, f3_y + 18, input_w / 2 - 10, 30, RGB(24, 28, 48));
-        uint32_t b4 = (oobe_active_field == 4) ? current_theme.accent : current_theme.card_border;
-        fb_draw_rect_outline(cf_x, f3_y + 18, input_w / 2 - 10, 30, b4, (oobe_active_field == 4) ? 2 : 1);
-        char cmask[34];
-        for (int p = 0; p < oobe_confirm_len; p++) cmask[p] = '*';
-        cmask[oobe_confirm_len] = 0;
-        fb_draw_string(cf_x + 10, f3_y + 24, cmask, current_theme.accent);
-        if (oobe_active_field == 4) fb_draw_rect(cf_x + 10 + (oobe_confirm_len * 8), f3_y + 23, 2, 16, current_theme.accent);
+        uint32_t b4 = (oobe_account_focus == 4) ? current_theme.accent : current_theme.card_border;
+        fb_draw_rect_outline(cf_x, f3_y + 18, input_w / 2 - 10, 30, b4, (oobe_account_focus == 4) ? 2 : 1);
+        if (oobe_show_pass) {
+            fb_draw_string(cf_x + 10, f3_y + 24, oobe_confirm, current_theme.accent);
+        } else {
+            char cmask[34];
+            for (int p = 0; p < oobe_confirm_len; p++) cmask[p] = '*';
+            cmask[oobe_confirm_len] = 0;
+            fb_draw_string(cf_x + 10, f3_y + 24, cmask, current_theme.accent);
+        }
+        if (oobe_account_focus == 4) fb_draw_rect(cf_x + 10 + (oobe_confirm_len * 8), f3_y + 23, 2, 16, current_theme.accent);
 
         if (oobe_error_msg) {
             fb_draw_string(cx, f3_y + 56, oobe_error_msg, RGB(239, 68, 68));
@@ -1118,14 +1205,31 @@ static void render_oobe(void) {
 
         /* Nav Buttons */
         int btn_y = card_y + card_h - 54;
-        fb_draw_rect(cx, btn_y, 110, 36, RGB(30, 36, 60));
-        fb_draw_rect_outline(cx, btn_y, 110, 36, current_theme.card_border, 1);
-        fb_draw_string(cx + 22, btn_y + 10, "<- Back", current_theme.text_secondary);
+        ZenoButton btn_aback;
+        btn_aback.x = cx;
+        btn_aback.y = btn_y;
+        btn_aback.width = 110;
+        btn_aback.height = 36;
+        btn_aback.enabled = 1;
+        btn_aback.focused = (oobe_account_focus == 6);
+        btn_aback.hovered = button_contains(&btn_aback, last_mouse.x, last_mouse.y);
+        btn_aback.pressed = btn_aback.hovered && last_mouse.left_btn;
+        btn_aback.label = "<- Back";
+        button_render(&btn_aback, RGB(30, 36, 60), RGB(40, 48, 80), current_theme.text_secondary);
 
         int next_w = 210;
         int next_x = card_x + card_w - 40 - next_w;
-        fb_draw_gradient_h(next_x, btn_y, next_w, 36, current_theme.accent, current_theme.accent_glow);
-        fb_draw_string(next_x + 22, btn_y + 10, "Next: Wi-Fi Setup ->", RGB(10, 11, 20));
+        ZenoButton btn_anext;
+        btn_anext.x = next_x;
+        btn_anext.y = btn_y;
+        btn_anext.width = next_w;
+        btn_anext.height = 36;
+        btn_anext.enabled = 1;
+        btn_anext.focused = (oobe_account_focus == 7);
+        btn_anext.hovered = button_contains(&btn_anext, last_mouse.x, last_mouse.y);
+        btn_anext.pressed = btn_anext.hovered && last_mouse.left_btn;
+        btn_anext.label = "Next: Wi-Fi Setup ->";
+        button_render(&btn_anext, current_theme.accent, current_theme.accent_glow, RGB(10, 11, 20));
 
     } else if (os_state == OOBE_STEP_WIFI) {
         /* STAGE 2: WI-FI & NETWORK SELECTION */
@@ -1232,9 +1336,17 @@ static void render_oobe(void) {
         int btn_y = card_y + card_h - 60;
         int btn_w = 240;
         int btn_x = (card_w - btn_w) / 2 + card_x;
-
-        fb_draw_gradient_h(btn_x, btn_y, btn_w, 38, current_theme.accent, current_theme.accent_glow);
-        fb_draw_string(btn_x + 40, btn_y + 11, "Enter Desktop ->", RGB(10, 11, 20));
+        ZenoButton btn_inst;
+        btn_inst.x = btn_x;
+        btn_inst.y = btn_y;
+        btn_inst.width = btn_w;
+        btn_inst.height = 38;
+        btn_inst.enabled = 1;
+        btn_inst.focused = (oobe_install_focus == 0);
+        btn_inst.hovered = button_contains(&btn_inst, last_mouse.x, last_mouse.y);
+        btn_inst.pressed = btn_inst.hovered && last_mouse.left_btn;
+        btn_inst.label = "Enter Desktop ->";
+        button_render(&btn_inst, current_theme.accent, current_theme.accent_glow, RGB(10, 11, 20));
 
     } else if (os_state == OOBE_STEP_FINISH) {
         /* STAGE 4: FINISH CELEBRATION */
@@ -1268,14 +1380,16 @@ static void on_click_oobe(int mx, int my) {
     int card_y = (sh - card_h) / 2;
 
     if (os_state == OOBE_STEP_WELCOME) {
-        int btn_w = 220;
-        int btn_h = 44;
-        int btn_x = (card_w - btn_w) / 2 + card_x;
-        int btn_y = card_y + card_h - 70;
+        ZenoButton btn_start;
+        btn_start.x = (card_w - 220) / 2 + card_x;
+        btn_start.y = card_y + card_h - 70;
+        btn_start.width = 220;
+        btn_start.height = 44;
+        btn_start.enabled = 1;
 
-        /* Generous hitbox: button area, card lower section, or padded button */
-        if ((mx >= btn_x - 40 && mx <= btn_x + btn_w + 40 && my >= btn_y - 25 && my <= btn_y + btn_h + 30) ||
-            (mx >= card_x + 40 && mx <= card_x + card_w - 40 && my >= card_y + card_h - 90 && my <= card_y + card_h - 5)) {
+        if (button_contains(&btn_start, mx, my) ||
+            (mx >= btn_start.x - 30 && mx <= btn_start.x + btn_start.width + 30 &&
+             my >= btn_start.y - 20 && my <= btn_start.y + btn_start.height + 25)) {
             os_state = OOBE_STEP_ACCOUNT;
         }
     } else if (os_state == OOBE_STEP_ACCOUNT) {
@@ -1288,21 +1402,50 @@ static void on_click_oobe(int mx, int my) {
         int f2_y = f1_y + 54;
         int f3_y = f2_y + 54;
 
-        if (mx >= cx && mx <= cx + input_w && my >= f0_y && my <= f0_y + 30) oobe_active_field = 0;
-        else if (mx >= cx && mx <= cx + input_w && my >= f1_y && my <= f1_y + 30) oobe_active_field = 1;
-        else if (mx >= cx && mx <= cx + input_w && my >= f2_y && my <= f2_y + 30) oobe_active_field = 2;
-        else if (mx >= cx && mx <= cx + input_w / 2 - 10 && my >= f3_y && my <= f3_y + 30) oobe_active_field = 3;
-        else if (mx >= cx + input_w / 2 + 10 && mx <= cx + input_w && my >= f3_y && my <= f3_y + 30) oobe_active_field = 4;
+        /* Click on text fields sets active field & focus */
+        if (mx >= cx && mx <= cx + input_w && my >= f0_y && my <= f0_y + 30) { oobe_active_field = 0; oobe_account_focus = 0; }
+        else if (mx >= cx && mx <= cx + input_w && my >= f1_y && my <= f1_y + 30) { oobe_active_field = 1; oobe_account_focus = 1; }
+        else if (mx >= cx && mx <= cx + input_w && my >= f2_y && my <= f2_y + 30) { oobe_active_field = 2; oobe_account_focus = 2; }
+        else if (mx >= cx && mx <= cx + input_w / 2 - 10 && my >= f3_y && my <= f3_y + 30) { oobe_active_field = 3; oobe_account_focus = 3; }
+        else if (mx >= cx + input_w / 2 + 10 && mx <= cx + input_w && my >= f3_y && my <= f3_y + 30) { oobe_active_field = 4; oobe_account_focus = 4; }
 
-        /* Buttons */
+        /* Show / Hide Password Button */
+        ZenoButton btn_show;
+        btn_show.x = cx + input_w - 70;
+        btn_show.y = f3_y - 2;
+        btn_show.width = 70;
+        btn_show.height = 18;
+        btn_show.enabled = 1;
+        if (button_contains(&btn_show, mx, my)) {
+            oobe_show_pass = !oobe_show_pass;
+            oobe_account_focus = 5;
+            return;
+        }
+
+        /* Nav Buttons */
         int btn_y = card_y + card_h - 54;
-        if (mx >= cx && mx <= cx + 110 && my >= btn_y && my <= btn_y + 36) {
+        ZenoButton btn_aback;
+        btn_aback.x = cx;
+        btn_aback.y = btn_y;
+        btn_aback.width = 110;
+        btn_aback.height = 36;
+        btn_aback.enabled = 1;
+        if (button_contains(&btn_aback, mx, my)) {
             os_state = OOBE_STEP_WELCOME;
+            oobe_account_focus = 6;
+            return;
         }
 
         int next_w = 210;
         int next_x = card_x + card_w - 40 - next_w;
-        if (mx >= next_x && mx <= next_x + next_w && my >= btn_y && my <= btn_y + 36) {
+        ZenoButton btn_anext;
+        btn_anext.x = next_x;
+        btn_anext.y = btn_y;
+        btn_anext.width = next_w;
+        btn_anext.height = 36;
+        btn_anext.enabled = 1;
+        if (button_contains(&btn_anext, mx, my)) {
+            oobe_account_focus = 7;
             int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
             if (err == 0) {
                 auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
@@ -1311,6 +1454,7 @@ static void on_click_oobe(int mx, int my) {
             } else {
                 oobe_error_msg = oobe_err_buf;
             }
+            return;
         }
 
     } else if (os_state == OOBE_STEP_WIFI) {
@@ -1319,34 +1463,58 @@ static void on_click_oobe(int mx, int my) {
         int hw_y = cy + 50;
         int list_y = hw_y + 64;
 
+        /* Network List Items */
         for (int k = 0; k < 3; k++) {
             int ny = list_y + (k * 38);
             if (mx >= cx && mx <= cx + card_w - 80 && my >= ny && my <= ny + 32) {
                 oobe_selected_wifi = k;
+                oobe_wifi_focus = 0;
             }
         }
 
+        /* Password Field */
         int pass_y = list_y + 146;
         if (mx >= cx && mx <= cx + card_w - 80 && my >= pass_y && my <= pass_y + 32) {
             oobe_wifi_pass_active = 1;
+            oobe_wifi_focus = 1;
         }
 
+        /* Refresh Button */
+        if (mx >= cx + card_w - 80 - 100 && mx <= cx + card_w - 80 && my >= cy + 18 && my <= cy + 44) {
+            zeno_notify("Wi-Fi", "Scan refreshed: 3 networks active.");
+            oobe_wifi_focus = 2;
+            return;
+        }
+
+        /* Nav Buttons */
         int btn_y = card_y + card_h - 54;
         if (mx >= cx && mx <= cx + 110 && my >= btn_y && my <= btn_y + 36) {
             os_state = OOBE_STEP_ACCOUNT;
+            oobe_wifi_focus = 3;
+            return;
         }
 
         int next_w = 230;
         int next_x = card_x + card_w - 40 - next_w;
         if (mx >= next_x && mx <= next_x + next_w && my >= btn_y && my <= btn_y + 36) {
             os_state = OOBE_STEP_INSTALL;
+            oobe_wifi_focus = 4;
+            return;
         }
 
     } else if (os_state == OOBE_STEP_INSTALL) {
+        int cx = card_x + 40;
         int btn_y = card_y + card_h - 60;
-        int btn_w = 240;
-        int btn_x = (card_w - btn_w) / 2 + card_x;
 
+        /* Cancel Button */
+        if (mx >= cx && mx <= cx + 110 && my >= btn_y && my <= btn_y + 38) {
+            os_state = OOBE_STEP_WIFI;
+            return;
+        }
+
+        /* Enter Desktop Button */
+        int btn_w = 240;
+        int btn_x = card_x + card_w - 40 - btn_w;
         if (mx >= btn_x && mx <= btn_x + btn_w && my >= btn_y && my <= btn_y + 38) {
             zeno_save_system_config();
             os_state = OOBE_STEP_FINISH;
@@ -1480,25 +1648,100 @@ void desktop_set_os_state(OSState state) {
     os_state = state;
 }
 
-void desktop_handle_key(char c) {
+void desktop_close_window(int id) {
+    if (id < 0 || id >= num_windows) return;
+    windows[id].is_active = 0;
+    windows[id].is_minimized = 1;
+}
+
+void desktop_maximize_window(int id) {
+    if (id < 0 || id >= num_windows) return;
+    int sw = fb_get_width();
+    int sh = fb_get_height();
+    Window* w = &windows[id];
+
+    if (w->is_maximized) {
+        w->x = w->orig_x;
+        w->y = w->orig_y;
+        w->width = w->orig_width;
+        w->height = w->orig_height;
+        w->is_maximized = 0;
+    } else {
+        w->orig_x = w->x;
+        w->orig_y = w->y;
+        w->orig_width = w->width;
+        w->orig_height = w->height;
+        w->x = 10;
+        w->y = 35;
+        w->width = sw - 20;
+        w->height = sh - 105;
+        w->is_maximized = 1;
+    }
+}
+
+void desktop_handle_key(uint16_t key) {
     if (os_state == OOBE_STEP_WELCOME) {
-        /* Advance on ANY keypress (Enter, Space, Tab, or any letter) */
-        if (c != 0) {
+        /* ONLY Enter or Space starts setup from Welcome screen */
+        if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE) {
             os_state = OOBE_STEP_ACCOUNT;
         }
         return;
     } else if (os_state == OOBE_STEP_ACCOUNT) {
-        if (c == '\n') {
-            int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
-            if (err == 0) {
-                auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
-                oobe_error_msg = 0;
-                os_state = OOBE_STEP_WIFI;
+        /* Tab / Shift+Tab focus navigation */
+        if (key == '\t' || key == KEY_TAB) {
+            oobe_account_focus = (oobe_account_focus + 1) % 8;
+            if (oobe_account_focus <= 4) oobe_active_field = oobe_account_focus;
+            return;
+        } else if (key == KEY_SHIFT_TAB) {
+            oobe_account_focus = (oobe_account_focus + 7) % 8;
+            if (oobe_account_focus <= 4) oobe_active_field = oobe_account_focus;
+            return;
+        } else if (key == 27 || key == KEY_ESC) {
+            os_state = OOBE_STEP_WELCOME;
+            return;
+        }
+
+        /* Enter / Space activation */
+        if (key == '\n' || key == KEY_ENTER) {
+            if (oobe_account_focus == 6) {
+                os_state = OOBE_STEP_WELCOME;
+                return;
+            } else if (oobe_account_focus == 5) {
+                oobe_show_pass = !oobe_show_pass;
                 return;
             } else {
-                oobe_error_msg = oobe_err_buf;
+                int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
+                if (err == 0) {
+                    auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
+                    oobe_error_msg = 0;
+                    os_state = OOBE_STEP_WIFI;
+                    return;
+                } else {
+                    oobe_error_msg = oobe_err_buf;
+                    return;
+                }
+            }
+        } else if (key == ' ' || key == KEY_SPACE) {
+            if (oobe_account_focus == 5) {
+                oobe_show_pass = !oobe_show_pass;
+                return;
+            } else if (oobe_account_focus == 6) {
+                os_state = OOBE_STEP_WELCOME;
+                return;
+            } else if (oobe_account_focus == 7) {
+                int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
+                if (err == 0) {
+                    auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
+                    oobe_error_msg = 0;
+                    os_state = OOBE_STEP_WIFI;
+                } else {
+                    oobe_error_msg = oobe_err_buf;
+                }
+                return;
             }
         }
+
+        /* Input field editing */
         char* cur = 0;
         int* cur_len = 0;
         int max_l = 30;
@@ -1510,38 +1753,65 @@ void desktop_handle_key(char c) {
         else if (oobe_active_field == 4) { cur = oobe_confirm; cur_len = &oobe_confirm_len; }
 
         if (cur && cur_len) {
-            if (c == '\b') {
+            if (key == '\b' || key == KEY_BACKSPACE) {
                 if (*cur_len > 0) { (*cur_len)--; cur[*cur_len] = 0; }
-            } else if (c == '\t') {
-                oobe_active_field = (oobe_active_field + 1) % 5;
-            } else if (c >= 32 && c <= 126 && *cur_len < max_l) {
-                cur[(*cur_len)++] = c;
+            } else if (key >= 32 && key <= 126 && *cur_len < max_l) {
+                cur[(*cur_len)++] = (char)key;
                 cur[*cur_len] = 0;
             }
         }
         return;
     } else if (os_state == OOBE_STEP_WIFI) {
-        if (c == '\n' || c == ' ') {
-            os_state = OOBE_STEP_INSTALL;
+        if (key == KEY_UP) {
+            if (oobe_selected_wifi > 0) oobe_selected_wifi--;
             return;
+        } else if (key == KEY_DOWN) {
+            if (oobe_selected_wifi < 2) oobe_selected_wifi++;
+            return;
+        } else if (key == '\t' || key == KEY_TAB) {
+            oobe_wifi_focus = (oobe_wifi_focus + 1) % 5;
+            oobe_wifi_pass_active = (oobe_wifi_focus == 1);
+            return;
+        } else if (key == KEY_SHIFT_TAB) {
+            oobe_wifi_focus = (oobe_wifi_focus + 4) % 5;
+            oobe_wifi_pass_active = (oobe_wifi_focus == 1);
+            return;
+        } else if (key == 27 || key == KEY_ESC) {
+            os_state = OOBE_STEP_ACCOUNT;
+            return;
+        } else if (key == '\n' || key == KEY_ENTER || key == ' ' || key == KEY_SPACE) {
+            if (oobe_wifi_focus == 3) {
+                os_state = OOBE_STEP_ACCOUNT;
+                return;
+            } else if (oobe_wifi_focus == 2) {
+                zeno_notify("Wi-Fi", "Scan refreshed: 3 networks active.");
+                return;
+            } else {
+                os_state = OOBE_STEP_INSTALL;
+                return;
+            }
         }
+
         if (oobe_wifi_pass_active) {
-            if (c == '\b') {
+            if (key == '\b' || key == KEY_BACKSPACE) {
                 if (oobe_wifi_pass_len > 0) { oobe_wifi_pass_len--; oobe_wifi_pass[oobe_wifi_pass_len] = 0; }
-            } else if (c >= 32 && c <= 126 && oobe_wifi_pass_len < 30) {
-                oobe_wifi_pass[oobe_wifi_pass_len++] = c;
+            } else if (key >= 32 && key <= 126 && oobe_wifi_pass_len < 30) {
+                oobe_wifi_pass[oobe_wifi_pass_len++] = (char)key;
                 oobe_wifi_pass[oobe_wifi_pass_len] = 0;
             }
         }
         return;
     } else if (os_state == OOBE_STEP_INSTALL) {
-        if (c == '\n' || c == ' ') {
+        if (key == 27 || key == KEY_ESC) {
+            os_state = OOBE_STEP_WIFI;
+            return;
+        } else if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE) {
             zeno_save_system_config();
             os_state = OOBE_STEP_FINISH;
         }
         return;
     } else if (os_state == OOBE_STEP_FINISH) {
-        if (c == '\n' || c == ' ') {
+        if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE) {
             os_state = DESKTOP_ACTIVE;
             desktop_open_window(0);
             zeno_notify("Welcome", "Zeno~OS 64-bit desktop ready.");
@@ -1550,15 +1820,76 @@ void desktop_handle_key(char c) {
     }
 
     if (os_state == DESKTOP_ACTIVE) {
-        if (c >= '1' && c <= '8' && active_win_idx != 2 && active_win_idx != 5) {
-            desktop_open_window(c - '1');
+        if (key == KEY_WIN) {
+            start_menu_open = !start_menu_open;
+            active_popover = 0;
+            return;
+        } else if (key == KEY_ALT_F4) {
+            if (active_win_idx >= 0 && active_win_idx < num_windows) {
+                windows[active_win_idx].is_active = 0;
+                windows[active_win_idx].is_minimized = 1;
+            }
+            return;
+        } else if (key == 27 || key == KEY_ESC) {
+            start_menu_open = 0;
+            active_popover = 0;
+            return;
+        } else if (key == KEY_F5) {
+            zeno_notify("System", "Refreshed system resources & VFS.");
+            return;
+        } else if (key == KEY_CTRL_F) {
+            active_popover = (active_popover == 3) ? 0 : 3;
+            return;
+        } else if (key == '\t' || key == KEY_TAB) {
+            desktop_open_window((active_win_idx + 1) % num_windows);
+            return;
+        } else if (key == KEY_SHIFT_TAB) {
+            desktop_open_window((active_win_idx + num_windows - 1) % num_windows);
+            return;
+        } else if (key >= '1' && key <= '8' && active_win_idx != 2 && active_win_idx != 5) {
+            desktop_open_window((int)(key - '1'));
             return;
         }
     }
 
     if (active_win_idx >= 0 && active_win_idx < num_windows && !windows[active_win_idx].is_minimized) {
         if (windows[active_win_idx].on_key) {
-            windows[active_win_idx].on_key(&windows[active_win_idx], c);
+            windows[active_win_idx].on_key(&windows[active_win_idx], key);
+        }
+    }
+}
+
+void desktop_dispatch_event(const InputEvent* ev) {
+    if (!ev) return;
+
+    if (ev->type == INPUT_POINTER_MOVE) {
+        MouseState m = last_mouse;
+        m.x = ev->x;
+        m.y = ev->y;
+        desktop_update_mouse(m);
+    } else if (ev->type == INPUT_BUTTON_DOWN) {
+        MouseState m = last_mouse;
+        m.x = ev->x;
+        m.y = ev->y;
+        if (ev->buttons & 1) m.left_btn = 1;
+        if (ev->buttons & 2) m.right_btn = 1;
+        if (ev->buttons & 4) m.middle_btn = 1;
+        desktop_update_mouse(m);
+    } else if (ev->type == INPUT_BUTTON_UP) {
+        MouseState m = last_mouse;
+        m.x = ev->x;
+        m.y = ev->y;
+        if (ev->buttons & 1) m.left_btn = 0;
+        if (ev->buttons & 2) m.right_btn = 0;
+        if (ev->buttons & 4) m.middle_btn = 0;
+        desktop_update_mouse(m);
+    } else if (ev->type == INPUT_KEY_DOWN) {
+        desktop_handle_key((uint16_t)ev->key);
+    } else if (ev->type == INPUT_SCROLL) {
+        if (active_popover == 2) {
+            adjust_volume(ev->delta_y > 0 ? 5 : -5);
+        } else if (active_popover == 1) {
+            adjust_brightness(ev->delta_y > 0 ? 5 : -5);
         }
     }
 }
@@ -1667,22 +1998,29 @@ void desktop_update_mouse(MouseState mouse) {
             Window* w = &windows[i];
             if (w->is_minimized) continue;
 
-            /* Check Close Button */
+            /* Check Close Button [x] */
             if (mouse.x >= w->x + w->width - 24 && mouse.x <= w->x + w->width - 8 &&
                 mouse.y >= w->y + 7 && mouse.y <= w->y + 23) {
-                w->is_minimized = 1;
+                desktop_close_window(i);
                 return;
             }
 
-            /* Check Minimize Button */
-            if (mouse.x >= w->x + w->width - 48 && mouse.x <= w->x + w->width - 32 &&
+            /* Check Maximize Button [+] */
+            if (mouse.x >= w->x + w->width - 46 && mouse.x <= w->x + w->width - 30 &&
+                mouse.y >= w->y + 7 && mouse.y <= w->y + 23) {
+                desktop_maximize_window(i);
+                return;
+            }
+
+            /* Check Minimize Button [-] */
+            if (mouse.x >= w->x + w->width - 68 && mouse.x <= w->x + w->width - 52 &&
                 mouse.y >= w->y + 7 && mouse.y <= w->y + 23) {
                 w->is_minimized = 1;
                 return;
             }
 
             /* Check Dragging via Title Bar */
-            if (mouse.x >= w->x && mouse.x <= w->x + w->width &&
+            if (mouse.x >= w->x && mouse.x <= w->x + w->width - 70 &&
                 mouse.y >= w->y && mouse.y <= w->y + 30) {
                 is_dragging = 1;
                 drag_offset_x = mouse.x - w->x;
@@ -1768,8 +2106,12 @@ void desktop_render(void) {
                       win->is_active ? current_theme.text_primary : current_theme.text_secondary);
 
         /* Minimize [-] */
-        fb_draw_rect(win->x + win->width - 48, win->y + 7, 16, 16, RGB(36, 42, 64));
-        fb_draw_string(win->x + win->width - 44, win->y + 7, "-", RGB(255, 255, 255));
+        fb_draw_rect(win->x + win->width - 68, win->y + 7, 16, 16, RGB(36, 42, 64));
+        fb_draw_string(win->x + win->width - 64, win->y + 7, "-", RGB(255, 255, 255));
+
+        /* Maximize [+] */
+        fb_draw_rect(win->x + win->width - 46, win->y + 7, 16, 16, RGB(36, 42, 64));
+        fb_draw_string(win->x + win->width - 42, win->y + 7, win->is_maximized ? "=" : "+", RGB(255, 255, 255));
 
         /* Close [x] */
         fb_draw_rect(win->x + win->width - 24, win->y + 7, 16, 16, RGB(239, 68, 68));

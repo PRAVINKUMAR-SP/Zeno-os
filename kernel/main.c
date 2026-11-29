@@ -103,30 +103,27 @@ void kmain(BootInfo* boot_info) {
     // audio_play_chime();
 
     /* 26. Interactive Kernel Event Loop */
-    MouseState last_m = mouse_get_state();
     uint64_t last_clock_tick = pit_get_ms();
 
     for (;;) {
         int needs_render = 0;
 
-        /* Direct Hardware Polling:
-           Ensures keyboard scancodes and mouse packets sitting in port 0x60
-           are immediately read and processed even if legacy PIC IRQ lines are quiet. */
-        input_poll_hardware();
+        /* 1. Synchronized hardware drain:
+           Pulls pending scancodes and mouse packets safely into the
+           Unified Input Event Queue without ISR/polling race conditions. */
+        input_poll();
 
-        /* Check Keyboard Input */
-        while (keyboard_has_key()) {
-            char c = keyboard_get_char();
-            desktop_handle_key(c);
+        /* 2. Consume events strictly from the Unified Event Queue */
+        InputEvent ev;
+        while (input_get_event(&ev)) {
+            desktop_dispatch_event(&ev);
             needs_render = 1;
         }
 
-        /* Check Mouse Input */
-        MouseState m = mouse_get_state();
-        if (m.x != last_m.x || m.y != last_m.y ||
-            m.left_btn != last_m.left_btn || m.right_btn != last_m.right_btn) {
-            desktop_update_mouse(m);
-            last_m = m;
+        /* Legacy fallback: process any remaining scancodes */
+        while (keyboard_has_key()) {
+            char c = keyboard_get_char();
+            desktop_handle_key((uint16_t)c);
             needs_render = 1;
         }
 

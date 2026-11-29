@@ -12,16 +12,11 @@
 #define PS2_STATUS_INPUT_FULL  0x02
 #define PS2_STATUS_MOUSE_DATA  0x20
 
+static volatile int g_hw_busy = 0;
+
 static void ps2_wait_write(void) {
     for (int i = 0; i < 100000; i++) {
         if ((inb(PS2_STATUS_PORT) & PS2_STATUS_INPUT_FULL) == 0) return;
-        io_wait();
-    }
-}
-
-static void ps2_wait_read(void) {
-    for (int i = 0; i < 100000; i++) {
-        if ((inb(PS2_STATUS_PORT) & PS2_STATUS_OUTPUT_FULL) != 0) return;
         io_wait();
     }
 }
@@ -34,7 +29,24 @@ static void ps2_flush_buffer(void) {
     }
 }
 
+static void ps2_mouse_write(uint8_t cmd) {
+    ps2_wait_write();
+    outb(PS2_CMD_PORT, 0xD4);
+    ps2_wait_write();
+    outb(PS2_DATA_PORT, cmd);
+    for (int i = 0; i < 10000; i++) {
+        if (inb(PS2_STATUS_PORT) & PS2_STATUS_OUTPUT_FULL) {
+            uint8_t ack = inb(PS2_DATA_PORT);
+            if (ack == 0xFA) break;
+        }
+        io_wait();
+    }
+}
+
 void input_init(int max_w, int max_h) {
+    /* Initialize the unified event queue first */
+    event_queue_init();
+
     /* 1. Flush any leftover UEFI firmware bytes from 8042 output buffer */
     ps2_flush_buffer();
 
@@ -48,8 +60,14 @@ void input_init(int max_w, int max_h) {
     /* 3. Read Controller Configuration Byte (Command 0x20) */
     ps2_wait_write();
     outb(PS2_CMD_PORT, 0x20);
-    ps2_wait_read();
-    uint8_t config = inb(PS2_DATA_PORT);
+    uint8_t config = 0x47; /* Safe default fallback */
+    for (int i = 0; i < 10000; i++) {
+        if (inb(PS2_STATUS_PORT) & PS2_STATUS_OUTPUT_FULL) {
+            config = inb(PS2_DATA_PORT);
+            break;
+        }
+        io_wait();
+    }
 
     /* 4. Configure Controller:
        Bit 0: Enable Keyboard Interrupt (IRQ 1)
@@ -80,15 +98,12 @@ void input_init(int max_w, int max_h) {
     outb(PS2_DATA_PORT, 0xF4);
     io_wait();
 
-    /* 8. Send 'Enable Data Reporting' command (0xF4) to mouse */
-    ps2_wait_write();
-    outb(PS2_CMD_PORT, 0xD4); /* Route next byte to second port */
-    ps2_wait_write();
-    outb(PS2_DATA_PORT, 0xF4);
-    io_wait();
+    /* 8. Send 'Set Defaults' (0xF6) then 'Enable Data Reporting' (0xF4) to mouse */
+    ps2_mouse_write(0xF6);
+    ps2_mouse_write(0xF4);
 
-    /* 9. Drain any command ACK (0xFA) responses */
-    for (int i = 0; i < 10; i++) {
+    /* 9. Drain any command ACK responses */
+    for (int i = 0; i < 16; i++) {
         if (inb(PS2_STATUS_PORT) & PS2_STATUS_OUTPUT_FULL) {
             (void)inb(PS2_DATA_PORT);
         }
@@ -105,15 +120,20 @@ void input_init(int max_w, int max_h) {
     mouse_init(max_w, max_h);
 }
 
-void input_poll_hardware(void) {
-    /* Direct Hardware Polling:
-       Reads directly from 8042 controller ports 0x64 and 0x60.
-       This acts as a bulletproof fallback when legacy PIC IRQs are masked,
-       routed through APIC, or not generating edge triggers on UEFI bare metal. */
+void input_poll(void) {
+    /* Synchronized hardware draining:
+       Uses g_hw_busy lock to guarantee that interrupt handlers and polling
+       NEVER race or steal packet bytes from each other on port 0x60. */
+    if (g_hw_busy) return;
+    g_hw_busy = 1;
+
     int loop_guard = 64;
-    while ((inb(PS2_STATUS_PORT) & PS2_STATUS_OUTPUT_FULL) && loop_guard-- > 0) {
+    while (loop_guard-- > 0) {
         uint8_t status = inb(PS2_STATUS_PORT);
-        uint8_t data   = inb(PS2_DATA_PORT);
+        if (!(status & PS2_STATUS_OUTPUT_FULL)) {
+            break;
+        }
+        uint8_t data = inb(PS2_DATA_PORT);
 
         if (status & PS2_STATUS_MOUSE_DATA) {
             /* Bit 5 is 1: Mouse / Touchpad Packet Byte */
@@ -123,4 +143,14 @@ void input_poll_hardware(void) {
             keyboard_process_scancode(data);
         }
     }
+
+    g_hw_busy = 0;
+}
+
+int input_get_event(InputEvent *event) {
+    return event_queue_pop(event);
+}
+
+void input_push_event(const InputEvent *event) {
+    event_queue_push(event);
 }

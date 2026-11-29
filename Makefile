@@ -49,6 +49,7 @@ KERNEL_OBJS = \
 	$(BUILD)/cpu.o \
 	$(BUILD)/kstring.o \
 	$(BUILD)/pic.o \
+	$(BUILD)/event_queue.o \
 	$(BUILD)/input.o \
 	$(BUILD)/keyboard.o \
 	$(BUILD)/mouse.o \
@@ -125,6 +126,9 @@ $(BUILD)/kstring.o: kernel/lib/kstring.c | $(BUILD)
 
 # Compile Core Drivers
 $(BUILD)/pic.o: kernel/drivers/pic.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/event_queue.o: kernel/drivers/event_queue.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
 $(BUILD)/input.o: kernel/drivers/input.c | $(BUILD)
