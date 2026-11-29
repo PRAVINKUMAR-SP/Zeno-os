@@ -5,8 +5,8 @@
 #define ICW4_8086 0x01
 
 void pic_remap(uint8_t offset1, uint8_t offset2) {
-    uint8_t a1 = inb(PIC1_DATA);
-    uint8_t a2 = inb(PIC2_DATA);
+    (void)inb(PIC1_DATA);
+    (void)inb(PIC2_DATA);
 
     outb(PIC1_COMMAND, ICW1_INIT);
     io_wait();
@@ -29,9 +29,9 @@ void pic_remap(uint8_t offset1, uint8_t offset2) {
     io_wait();
 
     /* Mask unused IRQs:
-       Master: unmask IRQ 1 (Keyboard) and IRQ 2 (Cascade) -> 11111001b = 0xF9
-       Slave:  unmask IRQ 12 (Mouse, line 4 on slave)       -> 11101111b = 0xEF */
-    outb(PIC1_DATA, 0xF9);
+       Master: unmask IRQ 0 (PIT Timer), IRQ 1 (Keyboard), IRQ 2 (Cascade) -> 11111000b = 0xF8
+       Slave:  unmask IRQ 12 (Mouse, line 4 on slave)                      -> 11101111b = 0xEF */
+    outb(PIC1_DATA, 0xF8);
     io_wait();
     outb(PIC2_DATA, 0xEF);
     io_wait();

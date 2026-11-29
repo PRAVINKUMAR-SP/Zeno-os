@@ -11,8 +11,20 @@ kernel_entry:
     ; System V AMD64 ABI expects 1st argument in RDI.
     mov rdi, rcx
 
-    ; Set up 64-bit kernel stack
+    ; Enable x87 FPU and SSE/SSE2 instructions cleanly in hardware
+    mov rax, cr0
+    and ax, 0xFFFB      ; Clear EM (bit 2)
+    or  ax, 0x0002      ; Set MP (bit 1)
+    mov cr0, rax
+
+    mov rax, cr4
+    or  eax, (1 << 9) | (1 << 10) ; Set OSFXSR + OSXMMEXCPT
+    mov cr4, rax
+    fninit
+
+    ; Set up 128 KB 64-bit kernel stack
     lea rsp, [rel kernel_stack_top]
+    and rsp, -16
 
     ; Clear Direction Flag
     cld
@@ -43,5 +55,5 @@ gdt_flush:
 section .bss
 align 16
 kernel_stack:
-    resb 65536 ; 64 KB kernel stack
+    resb 131072 ; 128 KB kernel stack
 kernel_stack_top:

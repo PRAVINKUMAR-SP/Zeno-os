@@ -4,11 +4,12 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define EFI_SUCCESS 0
+#define EFI_SUCCESS           0ULL
+#define EFI_BUFFER_TOO_SMALL  0x8000000000000005ULL
 #define EFIAPI
 
 typedef uint64_t EFI_STATUS;
-typedef void* EFI_HANDLE;
+typedef void*    EFI_HANDLE;
 typedef uint16_t CHAR16;
 
 typedef struct {
@@ -39,7 +40,7 @@ struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL {
     EFI_TEXT_OUTPUT_STRING OutputString;
 };
 
-/* GOP pixel */
+/* GOP structures */
 typedef struct {
     uint8_t Blue;
     uint8_t Green;
@@ -54,7 +55,6 @@ typedef struct {
     uint32_t ReservedMask;
 } EFI_PIXEL_BITMASK;
 
-/* GOP information */
 typedef struct {
     uint32_t Version;
     uint32_t HorizontalResolution;
@@ -75,6 +75,18 @@ typedef struct {
 
 typedef struct EFI_GRAPHICS_OUTPUT_PROTOCOL EFI_GRAPHICS_OUTPUT_PROTOCOL;
 
+typedef EFI_STATUS (EFIAPI *EFI_GRAPHICS_OUTPUT_QUERY_MODE)(
+    EFI_GRAPHICS_OUTPUT_PROTOCOL* This,
+    uint32_t ModeNumber,
+    size_t* SizeOfInfo,
+    EFI_GRAPHICS_OUTPUT_MODE_INFORMATION** Info
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_GRAPHICS_OUTPUT_SET_MODE)(
+    EFI_GRAPHICS_OUTPUT_PROTOCOL* This,
+    uint32_t ModeNumber
+);
+
 typedef EFI_STATUS (EFIAPI *EFI_GRAPHICS_OUTPUT_BLT)(
     EFI_GRAPHICS_OUTPUT_PROTOCOL* This,
     EFI_GRAPHICS_OUTPUT_BLT_PIXEL* BltBuffer,
@@ -89,9 +101,9 @@ typedef EFI_STATUS (EFIAPI *EFI_GRAPHICS_OUTPUT_BLT)(
 );
 
 struct EFI_GRAPHICS_OUTPUT_PROTOCOL {
-    void* QueryMode;
-    void* SetMode;
-    EFI_GRAPHICS_OUTPUT_BLT Blt;
+    EFI_GRAPHICS_OUTPUT_QUERY_MODE QueryMode;
+    EFI_GRAPHICS_OUTPUT_SET_MODE   SetMode;
+    EFI_GRAPHICS_OUTPUT_BLT        Blt;
     EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE* Mode;
 };
 
@@ -173,12 +185,35 @@ typedef struct {
     void* Unload;
 } EFI_LOADED_IMAGE_PROTOCOL;
 
-/* Boot Services functions */
-#define AllocateAnyPages 0
-#define AllocateMaxAddress 1
-#define AllocateAddress 2
+/* Memory Descriptor */
+typedef struct {
+    uint32_t Type;
+    uint32_t Pad;
+    uint64_t PhysicalStart;
+    uint64_t VirtualStart;
+    uint64_t NumberOfPages;
+    uint64_t Attribute;
+} EFI_MEMORY_DESCRIPTOR;
 
-#define EfiLoaderData 2
+#define EfiReservedMemoryType      0
+#define EfiLoaderCode              1
+#define EfiLoaderData              2
+#define EfiBootServicesCode        3
+#define EfiBootServicesData        4
+#define EfiRuntimeServicesCode     5
+#define EfiRuntimeServicesData     6
+#define EfiConventionalMemory      7
+#define EfiUnusableMemory          8
+#define EfiACPIReclaimMemory       9
+#define EfiACPIMemoryNVS           10
+#define EfiMemoryMappedIO          11
+#define EfiMemoryMappedIOPortSpace 12
+#define EfiPalCode                 13
+
+/* Boot Services functions */
+#define AllocateAnyPages   0
+#define AllocateMaxAddress 1
+#define AllocateAddress    2
 
 typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_PAGES)(
     uint32_t Type,
@@ -194,7 +229,7 @@ typedef EFI_STATUS (EFIAPI *EFI_FREE_PAGES)(
 
 typedef EFI_STATUS (EFIAPI *EFI_GET_MEMORY_MAP)(
     size_t* MemoryMapSize,
-    void* MemoryMap,
+    EFI_MEMORY_DESCRIPTOR* MemoryMap,
     size_t* MapKey,
     size_t* DescriptorSize,
     uint32_t* DescriptorVersion
@@ -219,6 +254,10 @@ typedef EFI_STATUS (EFIAPI *EFI_HANDLE_PROTOCOL)(
 typedef EFI_STATUS (EFIAPI *EFI_EXIT_BOOT_SERVICES)(
     EFI_HANDLE ImageHandle,
     size_t MapKey
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_STALL)(
+    size_t Microseconds
 );
 
 typedef EFI_STATUS (EFIAPI *EFI_LOCATE_PROTOCOL)(
@@ -276,7 +315,7 @@ typedef struct EFI_BOOT_SERVICES {
 
     /* Misc Services */
     void* GetNextMonotonicCount;
-    void* Stall;
+    EFI_STALL Stall;
     EFI_SET_WATCHDOG_TIMER SetWatchdogTimer;
 
     /* Driver Support */
@@ -294,6 +333,12 @@ typedef struct EFI_BOOT_SERVICES {
     EFI_LOCATE_PROTOCOL LocateProtocol;
 } EFI_BOOT_SERVICES;
 
+/* Configuration Table */
+typedef struct {
+    EFI_GUID VendorGuid;
+    void*    VendorTable;
+} EFI_CONFIGURATION_TABLE;
+
 /* System Table */
 typedef struct {
     EFI_TABLE_HEADER Hdr;
@@ -307,6 +352,8 @@ typedef struct {
     void* StdErr;
     void* RuntimeServices;
     EFI_BOOT_SERVICES* BootServices;
+    size_t NumberOfTableEntries;
+    EFI_CONFIGURATION_TABLE* ConfigurationTable;
 } EFI_SYSTEM_TABLE;
 
 /* ELF64 definitions */

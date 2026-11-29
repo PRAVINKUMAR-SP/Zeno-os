@@ -27,7 +27,11 @@ KERNEL_CFLAGS = \
 	-Wall \
 	-Wextra \
 	-Iinclude \
-	-Ikernel
+	-Ikernel \
+	-Idrivers \
+	-Ifilesystem \
+	-Isecurity \
+	-Isystem
 
 BUILD = build
 
@@ -42,11 +46,26 @@ KERNEL_OBJS = \
 	$(BUILD)/interrupts.o \
 	$(BUILD)/gdt.o \
 	$(BUILD)/idt.o \
+	$(BUILD)/cpu.o \
+	$(BUILD)/kstring.o \
 	$(BUILD)/pic.o \
 	$(BUILD)/keyboard.o \
 	$(BUILD)/mouse.o \
+	$(BUILD)/pit.o \
+	$(BUILD)/rtc.o \
+	$(BUILD)/pci.o \
+	$(BUILD)/acpi.o \
+	$(BUILD)/ata.o \
+	$(BUILD)/audio.o \
+	$(BUILD)/net.o \
+	$(BUILD)/display.o \
+	$(BUILD)/camera.o \
 	$(BUILD)/pmm.o \
 	$(BUILD)/heap.o \
+	$(BUILD)/vfs.o \
+	$(BUILD)/trash.o \
+	$(BUILD)/auth.o \
+	$(BUILD)/zeno_sys.o \
 	$(BUILD)/font.o \
 	$(BUILD)/icons.o \
 	$(BUILD)/framebuffer.o \
@@ -87,13 +106,20 @@ $(BUILD)/entry.o: kernel/arch/x86_64/entry.S | $(BUILD)
 $(BUILD)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD)
 	$(NASM) -f elf64 $< -o $@
 
-# Compile Kernel C sources
+# Compile Kernel Architecture & Lib
 $(BUILD)/gdt.o: kernel/arch/x86_64/gdt.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
 $(BUILD)/idt.o: kernel/arch/x86_64/idt.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
+$(BUILD)/cpu.o: kernel/arch/x86_64/cpu.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/kstring.o: kernel/lib/kstring.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+# Compile Core Drivers
 $(BUILD)/pic.o: kernel/drivers/pic.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
@@ -103,12 +129,54 @@ $(BUILD)/keyboard.o: kernel/drivers/keyboard.c | $(BUILD)
 $(BUILD)/mouse.o: kernel/drivers/mouse.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
+# Compile Hardware Drivers
+$(BUILD)/pit.o: drivers/timer/pit.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/rtc.o: drivers/rtc/rtc.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/pci.o: drivers/pci/pci.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/acpi.o: drivers/acpi/acpi.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/ata.o: drivers/storage/ata.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/audio.o: drivers/audio/audio.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/net.o: drivers/network/net.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/display.o: drivers/display/display.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/camera.o: drivers/camera/camera.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+# Compile Memory & Subsystems
 $(BUILD)/pmm.o: kernel/memory/pmm.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
 $(BUILD)/heap.o: kernel/memory/heap.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
+$(BUILD)/vfs.o: filesystem/vfs/vfs.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/trash.o: filesystem/trash/trash.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/auth.o: security/auth.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/zeno_sys.o: system/zeno_sys.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+# Compile Graphics & GUI
 $(BUILD)/font.o: kernel/graphics/font.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 

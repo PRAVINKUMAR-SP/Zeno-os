@@ -5,7 +5,7 @@
 #include "../graphics/framebuffer.h"
 #include "../drivers/mouse.h"
 
-#define MAX_WINDOWS 6
+#define MAX_WINDOWS 10
 
 /* Desktop and OOBE States */
 typedef enum {
@@ -13,7 +13,8 @@ typedef enum {
     OOBE_STEP_ACCOUNT = 1,
     OOBE_STEP_WIFI = 2,
     OOBE_STEP_INSTALL = 3,
-    DESKTOP_ACTIVE = 4
+    OOBE_STEP_FINISH = 4,
+    DESKTOP_ACTIVE = 5
 } OSState;
 
 typedef struct Window Window;
