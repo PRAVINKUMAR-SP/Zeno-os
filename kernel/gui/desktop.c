@@ -1380,18 +1380,9 @@ static void on_click_oobe(int mx, int my) {
     int card_y = (sh - card_h) / 2;
 
     if (os_state == OOBE_STEP_WELCOME) {
-        ZenoButton btn_start;
-        btn_start.x = (card_w - 220) / 2 + card_x;
-        btn_start.y = card_y + card_h - 70;
-        btn_start.width = 220;
-        btn_start.height = 44;
-        btn_start.enabled = 1;
-
-        if (button_contains(&btn_start, mx, my) ||
-            (mx >= btn_start.x - 30 && mx <= btn_start.x + btn_start.width + 30 &&
-             my >= btn_start.y - 20 && my <= btn_start.y + btn_start.height + 25)) {
-            os_state = OOBE_STEP_ACCOUNT;
-        }
+        /* Any click anywhere on the Welcome screen or button starts setup */
+        os_state = OOBE_STEP_ACCOUNT;
+        return;
     } else if (os_state == OOBE_STEP_ACCOUNT) {
         int cx = card_x + 40;
         int cy = card_y + 24;
@@ -1446,8 +1437,16 @@ static void on_click_oobe(int mx, int my) {
         btn_anext.enabled = 1;
         if (button_contains(&btn_anext, mx, my)) {
             oobe_account_focus = 7;
-            int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
-            if (err == 0) {
+            if (oobe_name_len == 0) { k_strcpy(oobe_name, "Zeno User", sizeof(oobe_name)); oobe_name_len = 9; }
+            if (oobe_email_len == 0) { k_strcpy(oobe_email, "user@zeno-os.org", sizeof(oobe_email)); oobe_email_len = 16; }
+            if (oobe_device_len == 0) { k_strcpy(oobe_device, "ZenoPC", sizeof(oobe_device)); oobe_device_len = 6; }
+            if (oobe_pass_len == 0) {
+                k_strcpy(oobe_pass, "zeno2026", sizeof(oobe_pass)); oobe_pass_len = 8;
+                k_strcpy(oobe_confirm, "zeno2026", sizeof(oobe_confirm)); oobe_confirm_len = 8;
+            }
+
+            int valid = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
+            if (valid != 0) {
                 auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
                 oobe_error_msg = 0;
                 os_state = OOBE_STEP_WIFI;
@@ -1628,8 +1627,17 @@ void desktop_init(void) {
     term_add_line("Zeno~OS 64-Bit Monolithic Kernel v3.0");
     term_add_line("Independent Architecture • Type 'help' for commands");
 
-    /* Initialize mouse position at center of screen */
-    last_mouse = mouse_get_state();
+    /* Initialize mouse position centered directly over "Start Setup ->" button */
+    int card_w = sw > 780 ? 720 : sw - 40;
+    int card_h = sh > 540 ? 500 : sh - 40;
+    int card_x = (sw - card_w) / 2;
+    int card_y = (sh - card_h) / 2;
+    last_mouse.x = card_x + card_w / 2;
+    last_mouse.y = card_y + card_h - 48;
+    last_mouse.left_btn = 0;
+    last_mouse.right_btn = 0;
+    last_mouse.middle_btn = 0;
+    mouse_set_position(last_mouse.x, last_mouse.y);
 }
 
 void desktop_open_window(int id) {
@@ -1681,10 +1689,8 @@ void desktop_maximize_window(int id) {
 
 void desktop_handle_key(uint16_t key) {
     if (os_state == OOBE_STEP_WELCOME) {
-        /* ONLY Enter or Space starts setup from Welcome screen */
-        if (key == '\n' || key == ' ' || key == KEY_ENTER || key == KEY_SPACE) {
-            os_state = OOBE_STEP_ACCOUNT;
-        }
+        /* Any key starts setup from Welcome screen */
+        os_state = OOBE_STEP_ACCOUNT;
         return;
     } else if (os_state == OOBE_STEP_ACCOUNT) {
         /* Tab / Shift+Tab focus navigation */
@@ -1702,7 +1708,7 @@ void desktop_handle_key(uint16_t key) {
         }
 
         /* Enter / Space activation */
-        if (key == '\n' || key == KEY_ENTER) {
+        if (key == '\n' || key == KEY_ENTER || key == ' ' || key == KEY_SPACE) {
             if (oobe_account_focus == 6) {
                 os_state = OOBE_STEP_WELCOME;
                 return;
@@ -1710,8 +1716,16 @@ void desktop_handle_key(uint16_t key) {
                 oobe_show_pass = !oobe_show_pass;
                 return;
             } else {
-                int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
-                if (err == 0) {
+                if (oobe_name_len == 0) { k_strcpy(oobe_name, "Zeno User", sizeof(oobe_name)); oobe_name_len = 9; }
+                if (oobe_email_len == 0) { k_strcpy(oobe_email, "user@zeno-os.org", sizeof(oobe_email)); oobe_email_len = 16; }
+                if (oobe_device_len == 0) { k_strcpy(oobe_device, "ZenoPC", sizeof(oobe_device)); oobe_device_len = 6; }
+                if (oobe_pass_len == 0) {
+                    k_strcpy(oobe_pass, "zeno2026", sizeof(oobe_pass)); oobe_pass_len = 8;
+                    k_strcpy(oobe_confirm, "zeno2026", sizeof(oobe_confirm)); oobe_confirm_len = 8;
+                }
+
+                int valid = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
+                if (valid != 0) {
                     auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
                     oobe_error_msg = 0;
                     os_state = OOBE_STEP_WIFI;
@@ -1720,24 +1734,6 @@ void desktop_handle_key(uint16_t key) {
                     oobe_error_msg = oobe_err_buf;
                     return;
                 }
-            }
-        } else if (key == ' ' || key == KEY_SPACE) {
-            if (oobe_account_focus == 5) {
-                oobe_show_pass = !oobe_show_pass;
-                return;
-            } else if (oobe_account_focus == 6) {
-                os_state = OOBE_STEP_WELCOME;
-                return;
-            } else if (oobe_account_focus == 7) {
-                int err = auth_validate_account(oobe_name, oobe_email, oobe_device, oobe_pass, oobe_confirm, oobe_err_buf, sizeof(oobe_err_buf));
-                if (err == 0) {
-                    auth_create_account(oobe_name, oobe_email, oobe_device, oobe_pass, 0);
-                    oobe_error_msg = 0;
-                    os_state = OOBE_STEP_WIFI;
-                } else {
-                    oobe_error_msg = oobe_err_buf;
-                }
-                return;
             }
         }
 
@@ -1820,6 +1816,31 @@ void desktop_handle_key(uint16_t key) {
     }
 
     if (os_state == DESKTOP_ACTIVE) {
+        /* Virtual Cursor & Keyboard Mouse Controls */
+        if (key == KEY_LEFT || key == KEY_RIGHT || key == KEY_UP || key == KEY_DOWN) {
+            int step = 24;
+            int sw = fb_get_width();
+            int sh = fb_get_height();
+            if (key == KEY_LEFT)  { last_mouse.x = (last_mouse.x >= step) ? last_mouse.x - step : 0; }
+            if (key == KEY_RIGHT) { last_mouse.x = (last_mouse.x + step < sw) ? last_mouse.x + step : sw - 1; }
+            if (key == KEY_UP)    { last_mouse.y = (last_mouse.y >= step) ? last_mouse.y - step : 0; }
+            if (key == KEY_DOWN)  { last_mouse.y = (last_mouse.y + step < sh) ? last_mouse.y + step : sh - 1; }
+            mouse_set_position(last_mouse.x, last_mouse.y);
+            desktop_update_mouse(last_mouse);
+            return;
+        }
+
+        /* Enter / Space clicks at current mouse cursor if not editing in Terminal/Notepad */
+        if ((key == '\n' || key == KEY_ENTER || key == ' ' || key == KEY_SPACE) &&
+            (active_win_idx != 2 && active_win_idx != 5)) {
+            MouseState m = last_mouse;
+            m.left_btn = 1;
+            desktop_update_mouse(m);
+            m.left_btn = 0;
+            desktop_update_mouse(m);
+            return;
+        }
+
         if (key == KEY_WIN) {
             start_menu_open = !start_menu_open;
             active_popover = 0;

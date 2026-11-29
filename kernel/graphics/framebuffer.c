@@ -329,6 +329,18 @@ void fb_draw_logo_banner(int x, int y) {
 void fb_swap_buffers(void) {
     if (front_buffer == 0 || back_buffer == 0 || front_buffer == back_buffer) return;
 
+    if (os_brightness >= 100 && !is_bgr) {
+        /* High-speed fast linear copy when at full brightness and standard RGB */
+        for (int y = 0; y < screen_h; y++) {
+            uint32_t* src = &back_buffer[y * screen_w];
+            uint32_t* dst = &front_buffer[y * scanline_pitch];
+            for (int x = 0; x < screen_w; x++) {
+                dst[x] = src[x];
+            }
+        }
+        return;
+    }
+
     /* Copy back buffer to video memory with software brightness scaling & BGR support */
     for (int y = 0; y < screen_h; y++) {
         uint32_t* src = &back_buffer[y * screen_w];
