@@ -57,23 +57,28 @@ KERNEL_ELF = $(BUILD)/kernel.elf
 
 .PHONY: all esp iso run clean
 
-all: $(BOOT_EFI) $(KERNEL_ELF)
+all: $(KERNEL_ELF) $(BOOT_EFI)
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-# Compile Bootloader
+# Compile Bootloader C source
 $(BOOT_OBJ): $(BOOT_SRC) include/uefi/uefi.h include/kernel/bootinfo.h | $(BUILD)
 	$(CC) $(EFI_CFLAGS) -c $(BOOT_SRC) -o $(BOOT_OBJ)
 
-$(BOOT_EFI): $(BOOT_OBJ)
+# Assemble Kernel Payload for UEFI PE32+
+$(BUILD)/kernel_payload.obj: bootloader/uefi/kernel_payload.S $(KERNEL_ELF) | $(BUILD)
+	$(NASM) -f win64 $< -o $@
+
+# Link UEFI Bootloader Executable
+$(BOOT_EFI): $(BOOT_OBJ) $(BUILD)/kernel_payload.obj
 	$(LD_EFI) /nologo \
 		/subsystem:efi_application \
 		/entry:efi_main \
 		/nodefaultlib \
 		/machine:x64 \
 		/out:$(BOOT_EFI) \
-		$(BOOT_OBJ)
+		$(BOOT_OBJ) $(BUILD)/kernel_payload.obj
 
 # Compile Kernel Assembly
 $(BUILD)/entry.o: kernel/arch/x86_64/entry.S | $(BUILD)
