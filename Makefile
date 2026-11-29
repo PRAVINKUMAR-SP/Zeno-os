@@ -55,7 +55,7 @@ KERNEL_OBJS = \
 
 KERNEL_ELF = $(BUILD)/kernel.elf
 
-.PHONY: all esp run clean
+.PHONY: all esp iso run clean
 
 all: $(BOOT_EFI) $(KERNEL_ELF)
 
@@ -137,8 +137,41 @@ esp: all
 	mcopy -i $(BUILD)/esp.img $(KERNEL_ELF) ::kernel.elf
 	mcopy -i $(BUILD)/esp.img $(KERNEL_ELF) ::EFI/BOOT/kernel.elf
 
+# Build Bootable Hybrid ISO and USB image
+ISO_IMG = $(BUILD)/zeno-os.iso
+EFI_IMG = $(BUILD)/efi.img
+ISO_ROOT = $(BUILD)/iso_root
+
+iso: all
+	mkdir -p $(ISO_ROOT)/EFI/BOOT $(ISO_ROOT)/boot
+	cp $(BOOT_EFI) $(ISO_ROOT)/EFI/BOOT/BOOTX64.EFI
+	cp $(KERNEL_ELF) $(ISO_ROOT)/EFI/BOOT/kernel.elf
+	cp $(KERNEL_ELF) $(ISO_ROOT)/kernel.elf
+	dd if=/dev/zero of=$(EFI_IMG) bs=1M count=32
+	mkfs.vfat -F 32 $(EFI_IMG)
+	mmd -i $(EFI_IMG) ::EFI
+	mmd -i $(EFI_IMG) ::EFI/BOOT
+	mcopy -i $(EFI_IMG) $(BOOT_EFI) ::EFI/BOOT/BOOTX64.EFI
+	mcopy -i $(EFI_IMG) $(KERNEL_ELF) ::kernel.elf
+	mcopy -i $(EFI_IMG) $(KERNEL_ELF) ::EFI/BOOT/kernel.elf
+	cp $(EFI_IMG) $(ISO_ROOT)/boot/efi.img
+	xorriso -as mkisofs \
+		-iso-level 3 \
+		-full-iso9660-filenames \
+		-volid "ZENO_OS" \
+		-append_partition 2 0xef $(EFI_IMG) \
+		-e --interval:appended_partition_2:all:: \
+		-no-emul-boot \
+		-o $(ISO_IMG) \
+		$(ISO_ROOT)
+	cp $(ISO_IMG) zeno-os.iso
+	mkdir -p usb_drive/EFI/BOOT
+	cp $(BOOT_EFI) usb_drive/EFI/BOOT/BOOTX64.EFI
+	cp $(KERNEL_ELF) usb_drive/EFI/BOOT/kernel.elf
+	cp $(KERNEL_ELF) usb_drive/kernel.elf
+
 run: esp
 	bash scripts/run-qemu.sh
 
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) zeno-os.iso usb_drive

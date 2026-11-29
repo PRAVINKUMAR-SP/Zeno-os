@@ -137,8 +137,8 @@ struct EFI_FILE_PROTOCOL {
     void* Delete;
     EFI_FILE_READ Read;
     void* Write;
-    void* GetPosition;
     EFI_FILE_SET_POSITION SetPosition;
+    void* GetPosition;
     EFI_FILE_GET_INFO GetInfo;
     void* SetInfo;
     void* Flush;

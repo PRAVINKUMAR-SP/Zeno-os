@@ -1,3 +1,5 @@
 build/
 *.obj
 *.ppm
+*.iso
+usb_drive/
