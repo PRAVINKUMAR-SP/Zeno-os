@@ -1273,7 +1273,9 @@ static void on_click_oobe(int mx, int my) {
         int btn_x = (card_w - btn_w) / 2 + card_x;
         int btn_y = card_y + card_h - 70;
 
-        if (mx >= btn_x && mx <= btn_x + btn_w && my >= btn_y && my <= btn_y + btn_h) {
+        /* Generous hitbox: button area, card lower section, or padded button */
+        if ((mx >= btn_x - 40 && mx <= btn_x + btn_w + 40 && my >= btn_y - 25 && my <= btn_y + btn_h + 30) ||
+            (mx >= card_x + 40 && mx <= card_x + card_w - 40 && my >= card_y + card_h - 90 && my <= card_y + card_h - 5)) {
             os_state = OOBE_STEP_ACCOUNT;
         }
     } else if (os_state == OOBE_STEP_ACCOUNT) {
@@ -1457,6 +1459,9 @@ void desktop_init(void) {
     /* Initialize Terminal with Welcome message */
     term_add_line("Zeno~OS 64-Bit Monolithic Kernel v3.0");
     term_add_line("Independent Architecture • Type 'help' for commands");
+
+    /* Initialize mouse position at center of screen */
+    last_mouse = mouse_get_state();
 }
 
 void desktop_open_window(int id) {
@@ -1477,7 +1482,8 @@ void desktop_set_os_state(OSState state) {
 
 void desktop_handle_key(char c) {
     if (os_state == OOBE_STEP_WELCOME) {
-        if (c == '\n' || c == ' ') {
+        /* Advance on ANY keypress (Enter, Space, Tab, or any letter) */
+        if (c != 0) {
             os_state = OOBE_STEP_ACCOUNT;
         }
         return;
@@ -1559,10 +1565,11 @@ void desktop_handle_key(char c) {
 
 void desktop_update_mouse(MouseState mouse) {
     int prev_left = last_mouse.left_btn;
+    int prev_right = last_mouse.right_btn;
     last_mouse = mouse;
 
     if (os_state != DESKTOP_ACTIVE) {
-        if (mouse.left_btn && !prev_left) {
+        if ((mouse.left_btn && !prev_left) || (mouse.right_btn && !prev_right)) {
             on_click_oobe(mouse.x, mouse.y);
         }
         return;

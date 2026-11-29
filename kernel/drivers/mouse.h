@@ -12,6 +12,8 @@ typedef struct {
 } MouseState;
 
 void mouse_init(int max_w, int max_h);
+void mouse_process_byte(uint8_t data);
+void mouse_set_position(int x, int y);
 MouseState mouse_get_state(void);
 
 #endif

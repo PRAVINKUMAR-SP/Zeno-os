@@ -51,10 +51,7 @@ static void push_event(uint16_t code) {
     }
 }
 
-static void keyboard_interrupt_handler(InterruptRegisters* regs) {
-    (void)regs;
-    uint8_t scancode = inb(0x60);
-
+void keyboard_process_scancode(uint8_t scancode) {
     if (scancode == 0xE0) {
         extended_e0 = 1;
         return;
@@ -122,6 +119,17 @@ static void keyboard_interrupt_handler(InterruptRegisters* regs) {
 
         if (c != 0) {
             push_event((uint8_t)c);
+        }
+    }
+}
+
+static void keyboard_interrupt_handler(InterruptRegisters* regs) {
+    (void)regs;
+    while (inb(0x64) & 0x01) {
+        uint8_t status = inb(0x64);
+        uint8_t scancode = inb(0x60);
+        if ((status & 0x20) == 0) {
+            keyboard_process_scancode(scancode);
         }
     }
 }

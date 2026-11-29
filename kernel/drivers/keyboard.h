@@ -36,6 +36,7 @@ typedef struct {
 } KeyEvent;
 
 void keyboard_init(void);
+void keyboard_process_scancode(uint8_t scancode);
 int keyboard_has_key(void);
 char keyboard_get_char(void);
 int keyboard_get_event(KeyEvent* ev);

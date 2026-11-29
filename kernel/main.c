@@ -5,6 +5,7 @@
 #include "drivers/pic.h"
 #include "drivers/keyboard.h"
 #include "drivers/mouse.h"
+#include "drivers/input.h"
 #include "../drivers/timer/pit.h"
 #include "../drivers/rtc/rtc.h"
 #include "../drivers/pci/pci.h"
@@ -51,9 +52,8 @@ void kmain(BootInfo* boot_info) {
     /* 9. High-Performance Framebuffer & GUI Compositor */
     fb_init(boot_info);
 
-    /* 10. Input Drivers */
-    keyboard_init();
-    mouse_init(fb_get_width(), fb_get_height());
+    /* 10. Unified Input Subsystem (8042 PS/2 controller, Keyboard & Mouse) */
+    input_init(fb_get_width(), fb_get_height());
 
     /* 11. PCI Hardware Bus Enumeration */
     pci_init();
@@ -109,6 +109,11 @@ void kmain(BootInfo* boot_info) {
     for (;;) {
         int needs_render = 0;
 
+        /* Direct Hardware Polling:
+           Ensures keyboard scancodes and mouse packets sitting in port 0x60
+           are immediately read and processed even if legacy PIC IRQ lines are quiet. */
+        input_poll_hardware();
+
         /* Check Keyboard Input */
         while (keyboard_has_key()) {
             char c = keyboard_get_char();
@@ -140,6 +145,9 @@ void kmain(BootInfo* boot_info) {
             desktop_render();
         }
 
-        __asm__ volatile ("hlt");
+        /* Low-latency spin pause prevents CPU lockup while maintaining responsiveness */
+        for (int p = 0; p < 2000; p++) {
+            __asm__ volatile ("pause");
+        }
     }
 }

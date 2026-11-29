@@ -33,23 +33,35 @@ static uint8_t mouse_read(void) {
     return inb(0x60);
 }
 
-static void mouse_interrupt_handler(InterruptRegisters* regs) {
-    (void)regs;
-    uint8_t status = inb(0x64);
-    if ((status & 0x20) == 0) return; /* Not from mouse */
+void mouse_set_position(int x, int y) {
+    if (x < 0) x = 0;
+    if (x >= max_width) x = max_width - 1;
+    if (y < 0) y = 0;
+    if (y >= max_height) y = max_height - 1;
+    mouse_state.x = x;
+    mouse_state.y = y;
+}
 
-    uint8_t data = inb(0x60);
+void mouse_process_byte(uint8_t data) {
+    /* Critical PS/2 packet synchronization:
+       Byte 0 of any valid standard PS/2 mouse packet MUST have bit 3 set to 1.
+       If mouse_cycle is 0 and bit 3 is not set, discard this out-of-sync byte. */
+    if (mouse_cycle == 0) {
+        if ((data & 0x08) == 0) {
+            return;
+        }
+    }
+
     mouse_bytes[mouse_cycle++] = (int8_t)data;
 
     if (mouse_cycle == 3) {
         mouse_cycle = 0;
 
         uint8_t flags = (uint8_t)mouse_bytes[0];
-        /* Discard invalid packet if bit 3 is not set */
         if ((flags & 0x08) == 0) return;
 
-        mouse_state.left_btn = (flags & 0x01) != 0;
-        mouse_state.right_btn = (flags & 0x02) != 0;
+        mouse_state.left_btn   = (flags & 0x01) != 0;
+        mouse_state.right_btn  = (flags & 0x02) != 0;
         mouse_state.middle_btn = (flags & 0x04) != 0;
 
         int dx = mouse_bytes[1];
@@ -59,12 +71,23 @@ static void mouse_interrupt_handler(InterruptRegisters* regs) {
         if (flags & 0x20) dy |= 0xFFFFFF00; /* Negative Y */
 
         mouse_state.x += dx;
-        mouse_state.y -= dy; /* Mouse Y is inverted */
+        mouse_state.y -= dy; /* Mouse Y is inverted in hardware */
 
         if (mouse_state.x < 0) mouse_state.x = 0;
         if (mouse_state.x >= max_width) mouse_state.x = max_width - 1;
         if (mouse_state.y < 0) mouse_state.y = 0;
         if (mouse_state.y >= max_height) mouse_state.y = max_height - 1;
+    }
+}
+
+static void mouse_interrupt_handler(InterruptRegisters* regs) {
+    (void)regs;
+    while (inb(0x64) & 0x01) {
+        uint8_t status = inb(0x64);
+        uint8_t data = inb(0x60);
+        if (status & 0x20) {
+            mouse_process_byte(data);
+        }
     }
 }
 
@@ -85,23 +108,24 @@ void mouse_init(int max_w, int max_h) {
     mouse_wait_write();
     outb(0x64, 0xA8);
 
-    /* Enable interrupts in controller config byte */
+    /* Read and update controller config byte safely */
     mouse_wait_write();
     outb(0x64, 0x20);
     uint8_t status = mouse_read();
-    status |= 0x02; /* Enable mouse IRQ 12 */
-    status &= ~0x20; /* Disable mouse clock disable */
+    status |= 0x03;   /* Enable both IRQ 1 (keyboard) and IRQ 12 (mouse) */
+    status &= ~0x30;  /* Enable both keyboard and mouse clocks */
+    status |= 0x40;   /* Enable translation */
     mouse_wait_write();
     outb(0x64, 0x60);
     mouse_wait_write();
     outb(0x60, status);
 
-    /* Set defaults and enable reporting */
+    /* Set defaults (0xF6) and enable reporting (0xF4) */
     mouse_write(0xF6);
-    mouse_read(); /* ACK */
+    (void)mouse_read(); /* ACK */
 
     mouse_write(0xF4);
-    mouse_read(); /* ACK */
+    (void)mouse_read(); /* ACK */
 }
 
 MouseState mouse_get_state(void) {
