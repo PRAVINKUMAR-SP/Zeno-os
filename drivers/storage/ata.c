@@ -206,3 +206,36 @@ int ata_read_sectors(int drive_idx, uint32_t lba, uint8_t count, void* buffer) {
     }
     return 0;
 }
+
+int ata_write_sectors(int drive_idx, uint32_t lba, uint8_t count, const void* buffer) {
+    if (drive_idx < 0 || drive_idx >= g_drive_count || !buffer || count == 0) return -1;
+    StorageDriveInfo* d = &g_drives[drive_idx];
+    if (!d->present || d->is_atapi) return -1;
+
+    uint16_t base = ata_base_port(d->bus);
+    if (!ata_wait_bsy(base)) return -1;
+
+    outb(base + 6, (uint8_t)(0xE0 | (d->drive << 4) | ((lba >> 24) & 0x0F)));
+    outb(base + 2, count);
+    outb(base + 3, (uint8_t)(lba & 0xFF));
+    outb(base + 4, (uint8_t)((lba >> 8) & 0xFF));
+    outb(base + 5, (uint8_t)((lba >> 16) & 0xFF));
+    outb(base + 7, 0x30); /* WRITE SECTORS */
+
+    const uint16_t* src = (const uint16_t*)buffer;
+    for (int s = 0; s < count; s++) {
+        if (!ata_wait_bsy(base) || !ata_wait_drq(base)) return -1;
+        for (int w = 0; w < 256; w++) {
+            outw(base, src[s * 256 + w]);
+        }
+    }
+
+    /* Wait for disk write to finalize */
+    if (!ata_wait_bsy(base)) return -1;
+
+    /* Flush cache command (0xE7) */
+    outb(base + 7, 0xE7);
+    ata_wait_bsy(base);
+
+    return 0;
+}

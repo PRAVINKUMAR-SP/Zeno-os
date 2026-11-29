@@ -60,6 +60,9 @@ KERNEL_OBJS = \
 	$(BUILD)/net.o \
 	$(BUILD)/display.o \
 	$(BUILD)/camera.o \
+	$(BUILD)/usb.o \
+	$(BUILD)/battery.o \
+	$(BUILD)/task.o \
 	$(BUILD)/pmm.o \
 	$(BUILD)/heap.o \
 	$(BUILD)/vfs.o \
@@ -155,6 +158,15 @@ $(BUILD)/display.o: drivers/display/display.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
 $(BUILD)/camera.o: drivers/camera/camera.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/usb.o: drivers/usb/usb.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/battery.o: drivers/power/battery.c | $(BUILD)
+	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
+
+$(BUILD)/task.o: kernel/task/task.c | $(BUILD)
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
 # Compile Memory & Subsystems

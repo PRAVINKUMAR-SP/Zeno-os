@@ -32,5 +32,6 @@ const StorageDriveInfo* storage_get_drive(int idx);
 int  storage_get_controller_count(void);
 const StorageControllerInfo* storage_get_controller(int idx);
 int  ata_read_sectors(int drive_idx, uint32_t lba, uint8_t count, void* buffer);
+int  ata_write_sectors(int drive_idx, uint32_t lba, uint8_t count, const void* buffer);
 
 #endif

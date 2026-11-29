@@ -22,6 +22,9 @@
 #include "../system/zeno_sys.h"
 #include "graphics/framebuffer.h"
 #include "gui/desktop.h"
+#include "../drivers/usb/usb.h"
+#include "../drivers/power/battery.h"
+#include "task/task.h"
 
 void kmain(BootInfo* boot_info) {
     /* 1. Global Descriptor Table */
@@ -71,26 +74,35 @@ void kmain(BootInfo* boot_info) {
     display_hw_init(boot_info->framebuffer_base, boot_info->screen_width, boot_info->screen_height);
     camera_hw_init();
 
-    /* 17. Virtual Filesystem & Trash Recycling Subsystem */
+    /* 17. USB Host Controllers & Connected Devices */
+    usb_init();
+
+    /* 18. Power & Battery Subsystem */
+    battery_init();
+
+    /* 19. Task Scheduler & Multitasking Subsystem */
+    task_init();
+
+    /* 20. Virtual Filesystem & Trash Recycling Subsystem */
     vfs_init();
     trash_init();
 
-    /* 18. Unified System Services & Notifications */
+    /* 21. Unified System Services & Notifications */
     zeno_sys_init();
 
-    /* 19. Initialize Desktop Environment */
+    /* 22. Initialize Desktop Environment */
     desktop_init();
 
-    /* 20. Initial Frame Render */
+    /* 23. Initial Frame Render */
     desktop_render();
 
-    /* 21. Enable CPU Interrupts (enables timer ticks and keyboard/mouse) */
+    /* 24. Enable CPU Interrupts (enables timer ticks and keyboard/mouse) */
     __asm__ volatile ("sti");
 
-    /* 22. Audio Chime (safe after sti; kept disabled for whisper-quiet bare metal boot) */
+    /* 25. Audio Chime (safe after sti; kept disabled for whisper-quiet bare metal boot) */
     // audio_play_chime();
 
-    /* 23. Interactive Kernel Event Loop */
+    /* 26. Interactive Kernel Event Loop */
     MouseState last_m = mouse_get_state();
     uint64_t last_clock_tick = pit_get_ms();
 
@@ -117,6 +129,7 @@ void kmain(BootInfo* boot_info) {
         uint64_t now = pit_get_ms();
         if (now - last_clock_tick >= 500) {
             last_clock_tick = now;
+            task_tick(now);
             zeno_tick_notifications(now);
             if (desktop_get_os_state() == DESKTOP_ACTIVE) {
                 needs_render = 1;

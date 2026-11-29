@@ -25,10 +25,26 @@ typedef struct {
     uint16_t           wifi_device_id;
     const char*        wifi_chip_name;
     const char*        wifi_message;
+    char               wifi_ssid[32];
+    int                wifi_connected;
 } NetworkHardwareState;
+
+typedef struct {
+    char ssid[32];
+    int  signal_dbm;
+    int  bars;
+    int  secured;
+    int  channel;
+} WifiAccessPoint;
+
+#define MAX_WIFI_APS 6
 
 void net_hw_init(void);
 const NetworkHardwareState* net_get_state(void);
 int  net_probe_dhcp_or_link(void);
+int  wifi_scan_networks(WifiAccessPoint* out_aps, int max_aps);
+int  wifi_connect(const char* ssid, const char* password);
+const char* wifi_get_current_ssid(void);
+int  wifi_is_connected(void);
 
 #endif
