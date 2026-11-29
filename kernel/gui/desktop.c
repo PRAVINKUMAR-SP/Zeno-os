@@ -876,14 +876,14 @@ static void render_oobe(void) {
 
     if (os_state == OOBE_STEP_WELCOME) {
         /* STAGE 0: WELCOME SCREEN */
-        int cy = card_y + 40;
-        fb_draw_icon_24((card_w - 48) / 2 + card_x - 12, cy, icon_zeno_logo_24);
+        int cy = card_y + 18;
+        fb_draw_logo_banner((card_w - 270) / 2 + card_x, cy);
 
-        int title_y = cy + 44;
-        fb_draw_string((card_w - 180) / 2 + card_x, title_y, "Welcome to Zeno~OS", current_theme.accent);
-        fb_draw_string((card_w - 320) / 2 + card_x, title_y + 24, "Next-Generation 64-Bit Sovereign Operating System", current_theme.text_secondary);
+        int title_y = cy + 98;
+        fb_draw_string((card_w - 360) / 2 + card_x, title_y, "Next-Generation 64-Bit Sovereign Operating System", current_theme.accent);
+        fb_draw_string((card_w - 280) / 2 + card_x, title_y + 20, "Independent x86-64 Custom Bare-Metal OS", current_theme.text_secondary);
 
-        int feat_y = title_y + 70;
+        int feat_y = title_y + 54;
         int fw = (card_w - 80) / 3;
 
         /* Pillar 1 */

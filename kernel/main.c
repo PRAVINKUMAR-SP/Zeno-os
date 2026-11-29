@@ -78,17 +78,17 @@ void kmain(BootInfo* boot_info) {
     /* 18. Unified System Services & Notifications */
     zeno_sys_init();
 
-    /* 19. Hardware Audio Startup Chime */
-    audio_play_chime();
-
-    /* 20. Initialize Desktop Environment */
+    /* 19. Initialize Desktop Environment */
     desktop_init();
 
-    /* 21. Initial Frame Render */
+    /* 20. Initial Frame Render */
     desktop_render();
 
-    /* 22. Enable CPU Interrupts */
+    /* 21. Enable CPU Interrupts (enables timer ticks and keyboard/mouse) */
     __asm__ volatile ("sti");
+
+    /* 22. Audio Chime (safe after sti; kept disabled for whisper-quiet bare metal boot) */
+    // audio_play_chime();
 
     /* 23. Interactive Kernel Event Loop */
     MouseState last_m = mouse_get_state();

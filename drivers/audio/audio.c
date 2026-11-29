@@ -16,6 +16,10 @@ void audio_init(void) {
     g_audio.muted           = 0;
     g_audio.speaker_active  = 1;
 
+    /* Ensure PC speaker is muted during early boot */
+    uint8_t spk_tmp = inb(0x61) & 0xFC;
+    outb(0x61, spk_tmp);
+
     /* Scan PCI Class 0x04 Subclass 0x03 (Intel HDA) or 0x01 (AC97) */
     const PciDevice* hda = pci_find_class(0x04, 0x03);
     if (!hda) hda = pci_find_class(0x04, 0x01);
@@ -61,7 +65,14 @@ int audio_is_muted(void) {
 }
 
 void audio_play_tone(uint32_t freq_hz, uint32_t duration_ms) {
-    if (g_audio.muted || g_audio.volume <= 0 || freq_hz < 20) return;
+    if (g_audio.muted || g_audio.volume <= 0 || freq_hz < 20 || duration_ms == 0) return;
+
+    /* Check if CPU interrupts are enabled before attempting audio delay */
+    uint64_t rflags;
+    __asm__ volatile ("pushfq; popq %0" : "=r"(rflags));
+    if ((rflags & (1ULL << 9)) == 0) {
+        return; /* Skip tone while interrupts are disabled to prevent any boot hang */
+    }
 
     uint32_t div = 1193182U / freq_hz;
     outb(0x43, 0xB6);
@@ -69,9 +80,7 @@ void audio_play_tone(uint32_t freq_hz, uint32_t duration_ms) {
     outb(0x42, (uint8_t)((div >> 8) & 0xFF));
 
     uint8_t tmp = inb(0x61);
-    if ((tmp & 3) != 3) {
-        outb(0x61, tmp | 3);
-    }
+    outb(0x61, tmp | 3);
 
     pit_sleep_ms(duration_ms);
 

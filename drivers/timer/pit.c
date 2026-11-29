@@ -41,6 +41,24 @@ uint64_t pit_get_ms(void) {
 }
 
 void pit_sleep_ms(uint64_t ms) {
+    if (ms == 0) return;
+
+    /* Read CPU RFLAGS to check if Interrupt Flag (IF, bit 9) is active */
+    uint64_t rflags;
+    __asm__ volatile ("pushfq; popq %0" : "=r"(rflags));
+    int interrupts_enabled = (rflags & (1ULL << 9)) != 0;
+
+    if (!interrupts_enabled) {
+        /* Interrupts are disabled: NEVER execute hlt as it halts CPU permanently.
+           Use calibrated busy delay with PAUSE instructions */
+        for (uint64_t i = 0; i < ms; i++) {
+            for (volatile uint32_t j = 0; j < 50000; j++) {
+                __asm__ volatile ("pause");
+            }
+        }
+        return;
+    }
+
     uint64_t start = pit_get_ms();
     while ((pit_get_ms() - start) < ms) {
         __asm__ volatile ("hlt");

@@ -47,6 +47,7 @@ void fb_draw_string_bg(int x, int y, const char* str, uint32_t fg, uint32_t bg);
 
 void fb_draw_icon_24(int x, int y, const uint32_t icon[24][24]);
 void fb_draw_icon_16(int x, int y, const uint32_t icon[16][16]);
+void fb_draw_logo_banner(int x, int y);
 void fb_draw_cursor(int x, int y);
 
 void fb_swap_buffers(void);

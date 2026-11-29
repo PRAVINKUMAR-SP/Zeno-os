@@ -1,4 +1,5 @@
 #include "framebuffer.h"
+#include "zeno_banner.h"
 #include "../memory/heap.h"
 #include "../memory/pmm.h"
 
@@ -291,6 +292,35 @@ void fb_draw_cursor(int x, int y) {
             uint32_t color = mouse_cursor[j][i];
             if (color != ICON_TRANSPARENT) {
                 back_buffer[py * screen_w + px] = color;
+            }
+        }
+    }
+}
+
+void fb_draw_logo_banner(int x, int y) {
+    for (int j = 0; j < LOGO_BANNER_H; j++) {
+        int py = y + j;
+        if (py < 0 || py >= screen_h) continue;
+        for (int i = 0; i < LOGO_BANNER_W; i++) {
+            int px = x + i;
+            if (px < 0 || px >= screen_w) continue;
+            uint32_t p = zeno_logo_banner[j * LOGO_BANNER_W + i];
+            uint32_t a = (p >> 24) & 0xFF;
+            if (a == 0) continue;
+            if (a >= 250) {
+                back_buffer[py * screen_w + px] = p & 0x00FFFFFF;
+            } else {
+                uint32_t bg = back_buffer[py * screen_w + px];
+                uint32_t rb = (bg >> 16) & 0xFF;
+                uint32_t gb = (bg >> 8) & 0xFF;
+                uint32_t bb = bg & 0xFF;
+                uint32_t rf = (p >> 16) & 0xFF;
+                uint32_t gf = (p >> 8) & 0xFF;
+                uint32_t bf = p & 0xFF;
+                uint32_t r = (rf * a + rb * (255 - a)) / 255;
+                uint32_t g = (gf * a + gb * (255 - a)) / 255;
+                uint32_t b = (bf * a + bb * (255 - a)) / 255;
+                back_buffer[py * screen_w + px] = (r << 16) | (g << 8) | b;
             }
         }
     }
