@@ -55,6 +55,13 @@ else
     if [ ! -f "$BUILD/OVMF_VARS.fd" ]; then
         cp "$VARS" "$BUILD/OVMF_VARS.fd"
     fi
+    # Use raw esp.img if available, otherwise virtual FAT
+    if [ -f "$BUILD/esp.img" ]; then
+        DRIVE_ARG="format=raw,file=$BUILD/esp.img"
+    else
+        DRIVE_ARG="format=raw,file=fat:rw:$BUILD/esp"
+    fi
+
     echo "UEFI firmware: $CODE"
     qemu-system-x86_64 \
         -machine q35 \
@@ -62,7 +69,7 @@ else
         -m 256M \
         -drive if=pflash,format=raw,unit=0,readonly=on,file="$CODE" \
         -drive if=pflash,format=raw,unit=1,file="$BUILD/OVMF_VARS.fd" \
-        -drive format=raw,file=fat:rw:"$BUILD/esp" \
+        -drive "$DRIVE_ARG" \
         -boot order=c \
         -net none
 fi

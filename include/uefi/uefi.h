@@ -95,7 +95,132 @@ struct EFI_GRAPHICS_OUTPUT_PROTOCOL {
     EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE* Mode;
 };
 
-/* UEFI Boot Services */
+/* File System Protocols */
+typedef struct EFI_FILE_PROTOCOL EFI_FILE_PROTOCOL;
+
+#define EFI_FILE_MODE_READ 0x0000000000000001ULL
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_OPEN)(
+    EFI_FILE_PROTOCOL* This,
+    EFI_FILE_PROTOCOL** NewHandle,
+    CHAR16* FileName,
+    uint64_t OpenMode,
+    uint64_t Attributes
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_CLOSE)(
+    EFI_FILE_PROTOCOL* This
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_READ)(
+    EFI_FILE_PROTOCOL* This,
+    size_t* BufferSize,
+    void* Buffer
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_SET_POSITION)(
+    EFI_FILE_PROTOCOL* This,
+    uint64_t Position
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_GET_INFO)(
+    EFI_FILE_PROTOCOL* This,
+    EFI_GUID* InformationType,
+    size_t* BufferSize,
+    void* Buffer
+);
+
+struct EFI_FILE_PROTOCOL {
+    uint64_t Revision;
+    EFI_FILE_OPEN Open;
+    EFI_FILE_CLOSE Close;
+    void* Delete;
+    EFI_FILE_READ Read;
+    void* Write;
+    void* GetPosition;
+    EFI_FILE_SET_POSITION SetPosition;
+    EFI_FILE_GET_INFO GetInfo;
+    void* SetInfo;
+    void* Flush;
+};
+
+typedef struct EFI_SIMPLE_FILE_SYSTEM_PROTOCOL EFI_SIMPLE_FILE_SYSTEM_PROTOCOL;
+
+typedef EFI_STATUS (EFIAPI *EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_OPEN_VOLUME)(
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL* This,
+    EFI_FILE_PROTOCOL** Root
+);
+
+struct EFI_SIMPLE_FILE_SYSTEM_PROTOCOL {
+    uint64_t Revision;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_OPEN_VOLUME OpenVolume;
+};
+
+/* Loaded Image Protocol */
+typedef struct {
+    uint32_t Revision;
+    EFI_HANDLE ParentHandle;
+    void* SystemTable;
+    EFI_HANDLE DeviceHandle;
+    void* FilePath;
+    void* Reserved;
+    uint32_t LoadOptionsSize;
+    void* LoadOptions;
+    void* ImageBase;
+    uint64_t ImageSize;
+    uint32_t ImageCodeType;
+    uint32_t ImageDataType;
+    void* Unload;
+} EFI_LOADED_IMAGE_PROTOCOL;
+
+/* Boot Services functions */
+#define AllocateAnyPages 0
+#define AllocateMaxAddress 1
+#define AllocateAddress 2
+
+#define EfiLoaderData 2
+
+typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_PAGES)(
+    uint32_t Type,
+    uint32_t MemoryType,
+    size_t Pages,
+    uint64_t* Memory
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FREE_PAGES)(
+    uint64_t Memory,
+    size_t Pages
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_GET_MEMORY_MAP)(
+    size_t* MemoryMapSize,
+    void* MemoryMap,
+    size_t* MapKey,
+    size_t* DescriptorSize,
+    uint32_t* DescriptorVersion
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_POOL)(
+    uint32_t PoolType,
+    size_t Size,
+    void** Buffer
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FREE_POOL)(
+    void* Buffer
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_HANDLE_PROTOCOL)(
+    EFI_HANDLE Handle,
+    EFI_GUID* Protocol,
+    void** Interface
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_EXIT_BOOT_SERVICES)(
+    EFI_HANDLE ImageHandle,
+    size_t MapKey
+);
+
 typedef EFI_STATUS (EFIAPI *EFI_LOCATE_PROTOCOL)(
     EFI_GUID* Protocol,
     void* Registration,
@@ -111,17 +236,65 @@ typedef EFI_STATUS (EFIAPI *EFI_SET_WATCHDOG_TIMER)(
 
 typedef struct EFI_BOOT_SERVICES {
     EFI_TABLE_HEADER Hdr;
-    /* Function pointer slots 0 through 28 */
-    void* BeforeWatchdog[29];
-    /* Function pointer slot 29 */
+
+    /* Task Priority */
+    void* RaiseTPL;
+    void* RestoreTPL;
+
+    /* Memory Services */
+    EFI_ALLOCATE_PAGES AllocatePages;
+    EFI_FREE_PAGES FreePages;
+    EFI_GET_MEMORY_MAP GetMemoryMap;
+    EFI_ALLOCATE_POOL AllocatePool;
+    EFI_FREE_POOL FreePool;
+
+    /* Event & Timer */
+    void* CreateEvent;
+    void* SetTimer;
+    void* WaitForEvent;
+    void* SignalEvent;
+    void* CloseEvent;
+    void* CheckEvent;
+
+    /* Protocol Handlers */
+    void* InstallProtocolInterface;
+    void* ReinstallProtocolInterface;
+    void* UninstallProtocolInterface;
+    EFI_HANDLE_PROTOCOL HandleProtocol;
+    void* Reserved;
+    void* RegisterProtocolNotify;
+    void* LocateHandle;
+    void* LocateDevicePath;
+    void* InstallConfigurationTable;
+
+    /* Image Services */
+    void* LoadImage;
+    void* StartImage;
+    void* Exit;
+    void* UnloadImage;
+    EFI_EXIT_BOOT_SERVICES ExitBootServices;
+
+    /* Misc Services */
+    void* GetNextMonotonicCount;
+    void* Stall;
     EFI_SET_WATCHDOG_TIMER SetWatchdogTimer;
-    /* Function pointer slots 30 through 36 */
-    void* AfterWatchdog[7];
-    /* Function pointer slot 37 */
+
+    /* Driver Support */
+    void* ConnectController;
+    void* DisconnectController;
+
+    /* Open / Close Protocol */
+    void* OpenProtocol;
+    void* CloseProtocol;
+    void* OpenProtocolInformation;
+
+    /* Library Services */
+    void* ProtocolsPerHandle;
+    void* LocateHandleBuffer;
     EFI_LOCATE_PROTOCOL LocateProtocol;
 } EFI_BOOT_SERVICES;
 
-/* UEFI System Table */
+/* System Table */
 typedef struct {
     EFI_TABLE_HEADER Hdr;
     CHAR16* FirmwareVendor;
@@ -135,5 +308,36 @@ typedef struct {
     void* RuntimeServices;
     EFI_BOOT_SERVICES* BootServices;
 } EFI_SYSTEM_TABLE;
+
+/* ELF64 definitions */
+typedef struct {
+    uint8_t  e_ident[16];
+    uint16_t e_type;
+    uint16_t e_machine;
+    uint32_t e_version;
+    uint64_t e_entry;
+    uint64_t e_phoff;
+    uint64_t e_shoff;
+    uint32_t e_flags;
+    uint16_t e_ehsize;
+    uint16_t e_phentsize;
+    uint16_t e_phnum;
+    uint16_t e_shentsize;
+    uint16_t e_shnum;
+    uint16_t e_shstrndx;
+} Elf64_Ehdr;
+
+typedef struct {
+    uint32_t p_type;
+    uint32_t p_flags;
+    uint64_t p_offset;
+    uint64_t p_vaddr;
+    uint64_t p_paddr;
+    uint64_t p_filesz;
+    uint64_t p_memsz;
+    uint64_t p_align;
+} Elf64_Phdr;
+
+#define PT_LOAD 1
 
 #endif
