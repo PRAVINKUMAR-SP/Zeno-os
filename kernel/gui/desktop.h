@@ -7,6 +7,15 @@
 
 #define MAX_WINDOWS 6
 
+/* Desktop and OOBE States */
+typedef enum {
+    OOBE_STEP_WELCOME = 0,
+    OOBE_STEP_ACCOUNT = 1,
+    OOBE_STEP_WIFI = 2,
+    OOBE_STEP_INSTALL = 3,
+    DESKTOP_ACTIVE = 4
+} OSState;
+
 typedef struct Window Window;
 
 typedef void (*WindowRenderFunc)(Window* win);
@@ -31,5 +40,8 @@ void desktop_update_mouse(MouseState mouse);
 void desktop_handle_key(char c);
 void desktop_render(void);
 void desktop_open_window(int id);
+
+OSState desktop_get_os_state(void);
+void desktop_set_os_state(OSState state);
 
 #endif
